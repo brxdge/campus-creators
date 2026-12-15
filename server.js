@@ -320,6 +320,22 @@ app.post('/api/admin/upload', requireAdmin, (req, res) => {
   });
 });
 
+// single image for Brand Reports (logo, creator photo, post thumbnail): photos only, no video
+app.post('/api/admin/upload-image', requireAdmin, (req, res) => {
+  upload.single('file')(req, res, (err) => {
+    const f = req.file;
+    const discard = () => { if (f) fs.unlink(f.path, () => {}); };
+    if (err) { discard(); return res.status(400).json({ error: uploadError(err) }); }
+    if (!f) return res.status(400).json({ error: 'No file received.' });
+    const real = sniff(f.path);
+    if (!real || real.kind !== 'photo') { discard(); return res.status(400).json({ error: 'That isn\u2019t a JPG, PNG or WEBP image.' }); }
+    let filename = f.filename;
+    const want = filename.replace(/\.[a-z0-9]+$/, '.' + real.ext);
+    if (want !== filename) { fs.renameSync(f.path, path.join(UPLOAD_DIR, want)); filename = want; }
+    res.json({ ok: true, filename, url: '/media/' + filename });
+  });
+});
+
 // ---- admin data ------------------------------------------------------------
 app.get('/api/admin/brands', requireAdmin, (req, res) => {
   const brands = store.listBrands().map((b) => ({
@@ -398,12 +414,16 @@ app.use(roster({ requireAdmin, dataDir: DATA_DIR }));
 const cases = require('./cases');
 app.use(cases({ requireAdmin, dataDir: DATA_DIR }));
 
+// ---- Brand Reports: private passcode-protected pages for one brand ---------
+const reports = require('./reports');
+app.use(reports({ requireAdmin, dataDir: DATA_DIR, secret: SESSION_SECRET, secure: PROD }));
+
 // ---- Discovered creators: what Creator Search sent (admin only) -------------
 if (discovered) app.use(discovered.admin);
 
 // ---- static ----------------------------------------------------------------
 app.get('/robots.txt', (req, res) => {
-  res.type('text/plain').send(`User-agent: *\nDisallow: /admin\nDisallow: /api/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+  res.type('text/plain').send(`User-agent: *\nDisallow: /admin\nDisallow: /report/\nDisallow: /api/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
 });
 
 // sitemap: the two public pages, dated by when their HTML last changed
@@ -434,7 +454,7 @@ app.get(['/affiliates', '/affiliates/'], (req, res) => {
 });
 
 // Server code must never be downloadable, even if it's copied into public/ by mistake.
-const SERVER_FILES = /\/(server|db|submissions|roster|cases|transfer-media|backup-live-media)\.js$|\/package(-lock)?\.json$|\.(env|map|log|bak)$/i;
+const SERVER_FILES = /\/(server|db|submissions|roster|cases|reports|transfer-media|backup-live-media)\.js$|\/package(-lock)?\.json$|\.(env|map|log|bak)$/i;
 app.use((req, res, next) => {
   if (SERVER_FILES.test(req.path)) return res.status(404).end();
   next();
