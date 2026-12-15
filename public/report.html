@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Brand Report | Campus Creators</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/report.css?v=1">
+</head>
+<body>
+
+<div class="rp-gate" id="gate" hidden>
+  <form class="rp-gate-box" id="unlockForm">
+    <img src="/assets/campus-creators-logo.png" alt="Campus Creators" class="rp-gate-logo">
+    <img id="gateLogo" class="rp-gate-brand" alt="" hidden>
+    <h1 id="gateTitle">Brand report</h1>
+    <p>Enter the passcode you were sent to view this report.</p>
+    <input type="password" id="passcode" placeholder="Passcode" autocomplete="off" required>
+    <button type="submit" class="rp-btn">View report</button>
+    <p class="rp-error" id="gateError" role="alert"></p>
+  </form>
+</div>
+
+<main class="rp" id="report" hidden>
+  <header class="rp-head">
+    <img src="/assets/campus-creators-logo.png" alt="Campus Creators" class="rp-logo">
+    <div class="rp-title">
+      <img id="brandLogo" class="rp-brand-logo" alt="" hidden>
+      <div>
+        <p class="rp-kicker" id="brandName"></p>
+        <h1 id="reportTitle"></h1>
+      </div>
+    </div>
+    <p class="rp-notes" id="notes" hidden></p>
+    <div class="rp-tabs" id="tabs" hidden role="tablist"></div>
+  </header>
+  <section class="rp-list" id="list"></section>
+  <footer class="rp-foot">Prepared by Campus Creators</footer>
+</main>
+
+<p class="rp-msg" id="msg" hidden></p>
+<script src="/js/report.js?v=1"></script>
+</body>
+</html>
