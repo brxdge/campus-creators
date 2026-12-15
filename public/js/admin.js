@@ -95,6 +95,8 @@
   const DISCOVERED_COMING_SOON = false;
   VIEWS['discovered'] = { title: 'Discovered creators', crumb: 'Creators', desc: DISCOVERED_COMING_SOON ? '' : 'Creators you saved in Creator Search and sent to the website. Private: only visible here, never on the public site.', discovered: true };
 
+  VIEWS['reports'] = { title: 'Brand Reports', crumb: 'Creators', desc: 'Private, shareable pages for one brand at a time. Send the link and passcode and they can see every creator\u2019s profile and the specific posts made for that campaign, with no login needed on their end.', reports: true };
+
   // readable labels + the order fields are shown in
   const FIELD_LABELS = {
     brand: [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email'], ['phone', 'Phone'],
@@ -273,6 +275,11 @@
       if (DISCOVERED_COMING_SOON) { view.appendChild(el('div', 'notice', '<h3>Coming soon</h3>')); return; }
       if (window.CCDiscovered) window.CCDiscovered.render({ api, el, toast, view, rerender: render });
       else view.appendChild(el('p', 'loading', 'Discovered creators didn\u2019t load. Check js/admin-discovered.js is on the server.'));
+      return;
+    }
+    if (VIEWS[current].reports) {
+      if (window.CCReports) window.CCReports.render({ api, el, toast, view, rerender: () => { view.innerHTML = ''; render(); } });
+      else view.appendChild(el('p', 'loading', 'Brand reports didn\u2019t load. Check js/admin-reports.js is on the server.'));
       return;
     }
     if (current === 'dashboard') renderDashboard();
