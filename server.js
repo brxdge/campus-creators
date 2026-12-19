@@ -434,6 +434,9 @@ try {
     secure: PROD,
     getRoster: () => rosterRouter.readAll(),
     reportsApi: reportsRouter.api,
+    notifyStaff: mailer.notifyStaff,
+    siteUrl: SITE_URL,
+    notifyWindowMs: Math.max(0.01, Number(process.env.WORKSPACE_EMAIL_MINUTES || 3)) * 60 * 1000,   // how long to group Workspace emails
     isAdmin: (req) => !!ADMIN_PASSCODE && validToken(req.signedCookies[COOKIE]),
   }));
 } catch (e) {
@@ -465,6 +468,10 @@ app.get(['/talents', '/talents/'], (req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'public', 'talents.html'));
 });
+// legal pages: the site footer links to /privacy and /terms, so those clean addresses must work
+// (the .html addresses stay as they are in case anything external already links to them)
+app.get(['/privacy', '/privacy/'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'privacy.html')); });
+app.get(['/terms', '/terms/'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'terms.html')); });
 // the affiliate sign-up page (its form saves to the Affiliate applications inbox in the admin)
 app.get('/affiliates.html', (req, res) => res.redirect(301, '/affiliates' + (req._parsedUrl.search || '')));
 app.get(['/affiliates', '/affiliates/'], (req, res) => {

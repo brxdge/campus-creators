@@ -233,7 +233,7 @@
       else logo.textContent = (r.brand || '?').charAt(0).toUpperCase();
       const info = ctx.el('div', 'rp-tinfo');
       info.appendChild(ctx.el('strong')).textContent = r.title;
-      info.appendChild(ctx.el('span')).textContent = r.brand + ' · ' + r.creators.length + ' creator' + (r.creators.length === 1 ? '' : 's/pages');
+      info.appendChild(ctx.el('span')).textContent = r.brand + ' · ' + r.creators.length + ' creator' + (r.creators.length === 1 ? '' : 's/pages') + (r.campaign_id ? ' · linked to a Workspace campaign' : '');
       const pc = ctx.el('span', 'rp-pass');
       pc.textContent = 'Passcode: ' + r.passcode;
       info.appendChild(pc);

@@ -25,6 +25,7 @@ module.exports = function workspace(opts = {}) {
   const isAdmin = typeof opts.isAdmin === 'function' ? opts.isAdmin : () => false;
   const secure = !!opts.secure;
   const reportsApi = opts.reportsApi || null;
+  const notify = require('./notify')(opts.notifyStaff, opts.siteUrl, opts.notifyWindowMs);
   const getRoster = typeof opts.getRoster === 'function' ? opts.getRoster : () => [];
 
   const db = open(dataDir);
@@ -154,6 +155,7 @@ module.exports = function workspace(opts = {}) {
           u.lastInsertRowid, ...fields, 'pending', 'signup', h.now()).lastInsertRowid;
       }
       h.log(`${name} (${school}) applied to be a campus ambassador`, name);
+      notify(`New ambassador application: ${name} (${school})`);
       return { userId: u.lastInsertRowid, creatorId: cid };
     });
     const user = h.get('SELECT * FROM users WHERE id = ?', out.userId);
@@ -565,7 +567,7 @@ module.exports = function workspace(opts = {}) {
   });
 
   // ---- content: uploads, internal review, brand approval ----------------------
-  const content = require('./content')({ router, h, bad, line, str, idOf, who, staff, signedIn, dataDir });
+  const content = require('./content')({ router, h, bad, line, str, idOf, who, staff, signedIn, dataDir, notify });
 
   // ---- reports: performance, one ambassador, brand reports ----------------------
   const reportTools = require('./reports')({ router, h, bad, line, idOf, staff, who, reportsApi });
