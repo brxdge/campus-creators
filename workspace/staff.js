@@ -51,6 +51,15 @@ module.exports = function staffAuth(router, { db, isAdmin, passcode, submissions
     res.json({ ok: true, token, username: who });
   });
 
+  // Already signed in at /admin with the passcode: trade that sign-in for a Workspace token, so
+  // "Open Workspace" (or a new tab) doesn't ask for the passcode a second time.
+  router.post('/api/login/admin-session', (req, res) => {
+    if (typeof isAdmin !== 'function' || !isAdmin(req)) return res.status(401).json({ error: 'Not signed in' });
+    const token = crypto.randomBytes(32).toString('hex');
+    sessions.set(token, { username: 'Admin', expiresAt: Date.now() + SESSION_TTL_MS, virtual: true });
+    res.json({ ok: true, token, username: 'Admin' });
+  });
+
   router.post('/api/logout', (req, res) => {
     const h = req.headers.authorization || '';
     if (h.startsWith('Bearer ')) sessions.delete(h.slice(7));
