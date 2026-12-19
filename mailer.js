@@ -193,5 +193,17 @@ module.exports = function createMailer(opts = {}) {
     }
   }
 
-  return { enabled, notifySubmission, sendOutreach, outreach };
+  // A plain note to the team (the same NOTIFY_TO people), used by the Workspace for new applications and uploads.
+  async function notifyStaff(subject, text) {
+    if (!enabled) return;
+    try {
+      if (!allowed()) { console.warn('[mail] hourly limit reached, skipped a Workspace email'); return; }
+      await send({ from, to, subject: oneLine(subject).slice(0, 150), text: String(text).slice(0, 5000) });
+      console.log('[mail] Workspace notification sent');
+    } catch (err) {
+      console.error('[mail] could not send the Workspace notification: ' + (err && err.message ? err.message : err));
+    }
+  }
+
+  return { enabled, notifySubmission, notifyStaff, sendOutreach, outreach };
 };

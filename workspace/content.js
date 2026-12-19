@@ -20,6 +20,7 @@ const CHECKLIST = [
 
 module.exports = function content(ctx) {
   const { router, h, bad, line, str, idOf, who, staff, signedIn, dataDir } = ctx;
+  const notify = ctx.notify || (() => {});
   const store = fileStore(dataDir, Number(process.env.CONTENT_MAX_MB || 150));
   const json = express.json({ limit: '20kb' });
 
@@ -124,6 +125,7 @@ module.exports = function content(ctx) {
           h.log(`${cr.name} uploaded ${up.kind === 'video' ? 'a video' : 'a photo'} for ${camp.name}`, cr.name);
           return cid;
         });
+        notify(`${cr.name} uploaded ${up.kind === 'video' ? 'a video' : 'a photo'} for ${camp.name}. It needs review.`);
         res.json({ ok: true, id });
       } catch (e) { store.remove(up.file); console.error('[workspace] upload failed:', e.message); bad(res, 'Could not save that upload. Try again.', 500); }
     });
@@ -146,6 +148,7 @@ module.exports = function content(ctx) {
           h.log(`${c.creator_name} sent a new version for ${c.campaign_name}`, c.creator_name);
         });
         // the old version stays in the history, so nothing is deleted here
+        notify(`${c.creator_name} sent a new version for ${c.campaign_name}. It needs review.`);
         res.json({ ok: true });
       } catch (e) { store.remove(up.file); console.error('[workspace] resubmit failed:', e.message); bad(res, 'Could not save that upload. Your earlier version is untouched. Try again.', 500); }
     });
@@ -211,6 +214,7 @@ module.exports = function content(ctx) {
         note(c.id, role, author, 'client_approved', text, c.version || 1);
         h.log(`${onBehalf ? who(req) + ' recorded that ' + c.brand + ' approved' : c.brand + ' approved'} ${c.creator_name}’s content on ${c.campaign_name}`, author);
       });
+      if (!onBehalf) notify(`${c.brand} approved ${c.creator_name}’s content for ${c.campaign_name}.`);
       return res.json({ ok: true });
     }
     if (b.action === 'changes') {
@@ -220,6 +224,7 @@ module.exports = function content(ctx) {
         note(c.id, role, author, 'client_changes', text, c.version || 1);
         h.log(`${c.brand} asked for changes on ${c.creator_name}’s content for ${c.campaign_name}`, author);
       });
+      if (!onBehalf) notify(`${c.brand} asked for changes on ${c.creator_name}’s content for ${c.campaign_name}.`);
       return res.json({ ok: true });
     }
     bad(res, 'Choose approve or changes.');

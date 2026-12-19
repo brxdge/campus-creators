@@ -13,6 +13,7 @@
   function apply() {
     var dark = wantDark();
     root.classList.toggle('dark-mode', dark);
+    var m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', dark ? '#131315' : '#F6F4EE');
     document.querySelectorAll('[data-theme-toggle]').forEach(function (b) {
       b.setAttribute('aria-pressed', dark ? 'true' : 'false');
       b.setAttribute('title', dark ? 'Switch to day' : 'Switch to night');
