@@ -24,6 +24,7 @@ module.exports = function workspace(opts = {}) {
   const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(__dirname, '..', 'data');
   const isAdmin = typeof opts.isAdmin === 'function' ? opts.isAdmin : () => false;
   const secure = !!opts.secure;
+  const reportsApi = opts.reportsApi || null;
   const getRoster = typeof opts.getRoster === 'function' ? opts.getRoster : () => [];
 
   const db = open(dataDir);
@@ -444,6 +445,7 @@ module.exports = function workspace(opts = {}) {
     c.creatorList = h.all(`SELECT cr.id, cr.name, cr.school, cr.city, cr.province, cr.instagram, cr.tiktok, cr.followers, cr.status, x.created_at AS added_at
       FROM campaign_creators x JOIN creators cr ON cr.id = x.creator_id WHERE x.campaign_id = ? ORDER BY cr.name COLLATE NOCASE`, id);
     c.content = content.forStaffCampaign(id);
+    c.brandReport = reportTools.reportFor(id);
     res.json({ campaign: c });
   });
 
@@ -564,6 +566,9 @@ module.exports = function workspace(opts = {}) {
 
   // ---- content: uploads, internal review, brand approval ----------------------
   const content = require('./content')({ router, h, bad, line, str, idOf, who, staff, signedIn, dataDir });
+
+  // ---- reports: performance, one ambassador, brand reports ----------------------
+  const reportTools = require('./reports')({ router, h, bad, line, idOf, staff, who, reportsApi });
 
   // ============================================================
   // PORTAL API (ambassadors and brands, their own data only)

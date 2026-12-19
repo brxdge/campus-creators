@@ -71,6 +71,7 @@
       switch (t.dataset.act) {
         case 'upload': uploadForm('Upload content', `/api/ws/campaigns/${id}/content`, true, 'Upload'); break;
         case 'resubmit': uploadForm('Send a new version', `/api/ws/content/${id}/resubmit`, false, 'Send new version'); break;
+        case 'link': openModal('Live post link', `<form id="linkForm" data-id="${id}"><label class="f"><span>Paste the link to your live post</span><input name="url" value="${esc(c ? c.postUrl : '')}" placeholder="https://instagram.com/p/…" maxlength="500" required></label><p class="err" id="formErr"></p><div class="modal-ft"><button class="btn">Save link</button></div></form>`); break;
         case 'delete': if (confirm('Delete this upload?')) { await api('DELETE', '/api/ws/content/' + id); toast('Deleted'); boot(); } break;
         case 'approve': case 'changes': if (c) reviewForm(c, t.dataset.act); break;
         case 'view': if (c) openModal(c.creator.name + ' · ' + c.platform, `<div class="cview">${thumb(c, true)}</div>${c.caption ? `<p class="brief" style="margin-top:12px">${esc(c.caption)}</p>` : ''}${(c.feedback || []).length ? `<h3>History</h3><ul class="list">${c.feedback.map((f) => `<li><div class="grow"><b>${esc(f.author || f.from_role)}</b>${f.note ? `<span class="sub" style="white-space:pre-wrap">${esc(f.note)}</span>` : `<span class="sub">${esc(f.action.replace('_', ' '))}</span>`}</div><span class="when">${ago(f.created_at)}</span></li>`).join('')}</ul>` : ''}`); break;
@@ -109,6 +110,9 @@
         await upload(f.dataset.url, new FormData(f), (p) => { bar.firstElementChild.style.width = Math.round(p * 100) + '%'; });
         closeModal(); toast('Uploaded. We’ll review it shortly.'); boot();
       } catch (err) { $('#formErr').textContent = err.message; btn.disabled = false; bar.hidden = true; }
+    } else if (f.id === 'linkForm') {
+      e.preventDefault();
+      try { await api('POST', `/api/ws/content/${f.dataset.id}/post-url`, { url: f.url.value }); closeModal(); toast('Link saved'); boot(); } catch (err) { $('#formErr').textContent = err.message; }
     } else if (f.id === 'clientForm') {
       e.preventDefault();
       try {
@@ -126,11 +130,12 @@
 
   const creatorContent = (c) => `<h4 class="ch">Your content</h4>${c.content.length ? c.content.map((x) => `<div class="mini"><button type="button" class="thumbbtn" data-act="view" data-id="${x.id}" aria-label="View this upload">${thumb(x)}</button>
       <div class="grow"><b>${esc(x.platform)}</b> ${cpill(x)}<span class="sub">${x.version > 1 ? 'Version ' + x.version + ' · ' : ''}${ago(x.updatedAt)}</span>
+      ${x.postUrl ? `<span class="sub"><a href="${esc(x.postUrl)}" target="_blank" rel="noopener noreferrer">View live post</a></span>` : x.status === 'approved' ? '<span class="lbl">Approved. Add the link to your live post.</span>' : ''}
       ${x.changeNote ? `<span class="lbl">${esc(x.changeNote.by)} asked: ${esc(x.changeNote.note)}</span>` : ''}</div>
-      <div class="mini-btns">${x.status === 'changes_requested' ? `<button class="btn small" data-act="resubmit" data-id="${x.id}">Send new version</button>` : ''}${x.status === 'submitted' || x.status === 'changes_requested' ? `<button class="btn small ghost" data-act="delete" data-id="${x.id}">Delete</button>` : ''}</div></div>`).join('') : '<p class="sub">Nothing uploaded yet.</p>'}
+      <div class="mini-btns">${x.status === 'approved' ? `<button class="btn small${x.postUrl ? ' ghost' : ''}" data-act="link" data-id="${x.id}">${x.postUrl ? 'Edit post link' : 'Add live post link'}</button>` : ''}${x.status === 'changes_requested' ? `<button class="btn small" data-act="resubmit" data-id="${x.id}">Send new version</button>` : ''}${x.status === 'submitted' || x.status === 'changes_requested' ? `<button class="btn small ghost" data-act="delete" data-id="${x.id}">Delete</button>` : ''}</div></div>`).join('') : '<p class="sub">Nothing uploaded yet.</p>'}
     ${c.status === 'active' ? `<button class="btn small" style="margin-top:10px" data-act="upload" data-id="${c.id}">+ Upload content</button>` : '<p class="sub">This campaign isn’t open for uploads.</p>'}`;
   const brandContent = (c) => `<h4 class="ch">Content (${c.content.length})</h4>${c.content.length ? c.content.map((x) => `<div class="mini"><button type="button" class="thumbbtn" data-act="view" data-id="${x.id}" aria-label="View this post">${thumb(x)}</button>
-      <div class="grow"><b>${esc(x.creator.name)}</b> · ${esc(x.platform)} ${cpill(x)}<span class="sub">${esc(x.caption.slice(0, 90))}${x.caption.length > 90 ? '…' : ''}</span></div>
+      <div class="grow"><b>${esc(x.creator.name)}</b> · ${esc(x.platform)} ${cpill(x)}<span class="sub">${esc(x.caption.slice(0, 90))}${x.caption.length > 90 ? '…' : ''}${x.postUrl ? ` · <a href="${esc(x.postUrl)}" target="_blank" rel="noopener noreferrer">Live post</a>` : ''}</span></div>
       <div class="mini-btns">${x.status === 'with_client' ? `<button class="btn small" data-act="approve" data-id="${x.id}">Approve</button><button class="btn small ghost" data-act="changes" data-id="${x.id}">Ask for changes</button>` : ''}</div></div>`).join('') : '<p class="sub">Posts appear here once Campus Creators has reviewed them.</p>'}`;
 
   const campaignCard = (c, withCreators) => `<div class="card camp"><h3>${esc(c.name)} ${pill(c.status)}</h3>

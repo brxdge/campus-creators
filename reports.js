@@ -164,7 +164,7 @@ module.exports = function reports(opts = {}) {
     const r = find(req.params.slug);
     if (!r) return res.status(404).json({ error: 'This report link isn’t valid.' });
     if (!unlocked(req, r)) return res.status(401).json({ locked: true, brand: r.brand, logo: r.logo });
-    const { passcode, id, ...pub } = r;           // never send the passcode back
+    const { passcode, id, campaign_id, ...pub } = r;   // never send the passcode (or internal ids) back
     res.json({ report: pub });
   });
 
@@ -188,5 +188,48 @@ module.exports = function reports(opts = {}) {
     res.json({ ok: true });
   });
 
+  // Used by the Workspace to build a report from a campaign. Goes through the same
+  // cleaning as the admin form, so nothing unchecked can be stored.
+  router.api = {
+    list: () => readStore().items,
+    get: (id) => readStore().items.find((x) => x.id === Number(id)) || null,
+    create(body, campaignId) {
+      const data = clean(body);
+      const store = readStore();
+      const entry = Object.assign({
+        id: store.nextId, slug: crypto.randomBytes(12).toString('hex'), passcode: newPasscode(),
+        created_at: new Date().toISOString(), campaign_id: Number(campaignId) || null,
+      }, data);
+      store.nextId += 1;
+      store.items.unshift(entry);
+      writeStore(store);
+      return entry;
+    },
+    // add creators and posts that aren't in the report yet; never removes or overwrites anything typed by hand
+    merge(id, body) {
+      const store = readStore();
+      const r = store.items.find((x) => x.id === Number(id));
+      if (!r) return null;
+      const incoming = clean(body).creators;
+      let addedCreators = 0, addedPosts = 0;
+      for (const c of incoming) {
+        const have = r.creators.find((x) => x.name.toLowerCase() === c.name.toLowerCase());
+        if (!have) { r.creators.push(c); addedCreators++; addedPosts += c.posts.length; continue; }
+        for (const p of c.posts) if (!have.posts.some((x) => x.url === p.url)) { have.posts.push(p); addedPosts++; }
+        if (!have.profiles.length && c.profiles.length) have.profiles = c.profiles;
+      }
+      r.updated_at = new Date().toISOString();
+      writeStore(store);
+      return { report: r, addedCreators, addedPosts };
+    },
+    setCampaign(id, campaignId) {
+      const store = readStore();
+      const r = store.items.find((x) => x.id === Number(id));
+      if (!r) return null;
+      r.campaign_id = Number(campaignId) || null;
+      writeStore(store);
+      return r;
+    },
+  };
   return router;
 };

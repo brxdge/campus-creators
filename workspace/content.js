@@ -49,7 +49,7 @@ module.exports = function content(ctx) {
       platform: c.platform, caption: c.caption, status: c.status, changesFrom: c.changes_from,
       version: c.version || 1, kind: f ? f.kind : 'photo', original: f ? f.original : '',
       url: `/api/ws/content/${c.id}/file?v=${c.version || 1}`,
-      createdAt: c.created_at, updatedAt: c.updated_at,
+      createdAt: c.created_at, updatedAt: c.updated_at, postUrl: c.post_url || '',
     };
     // the note that explains why it was sent back, so the creator sees it right on the card
     if (c.status === 'changes_requested') {
@@ -223,6 +223,22 @@ module.exports = function content(ctx) {
       return res.json({ ok: true });
     }
     bad(res, 'Choose approve or changes.');
+  });
+
+  // the live post link, added once the brand has approved it (by the creator, or by staff)
+  router.post('/api/ws/content/:id/post-url', signedIn, json, (req, res) => {
+    const c = row(idOf(req));
+    const u = req.user;
+    if (!c || !(u.role === 'staff' || (u.role === 'creator' && c.creator_user === u.id))) return bad(res, 'Not found.', 404);
+    if (c.status !== 'approved') return bad(res, 'Add the live link once the brand has approved this post.', 409);
+    let v = line((req.body || {}).url, 500);
+    if (v) {
+      if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+      try { const p = new URL(v); if (!/^https?:$/.test(p.protocol) || !p.hostname.includes('.')) throw new Error('x'); v = p.href; } catch (e) { return bad(res, 'That doesn’t look like a link.'); }
+    }
+    h.run('UPDATE content SET post_url = ?, updated_at = ? WHERE id = ?', v, h.now(), c.id);
+    if (v) h.log(`${u.role === 'staff' ? who(req) : c.creator_name} added the live link for a ${c.platform} post on ${c.campaign_name}`, who(req));
+    res.json({ ok: true });
   });
 
   // ---- helpers the portal and cleanup use ------------------------------------------------

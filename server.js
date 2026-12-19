@@ -417,7 +417,8 @@ app.use(cases({ requireAdmin, dataDir: DATA_DIR }));
 
 // ---- Brand Reports: private passcode-protected pages for one brand ---------
 const reports = require('./reports');
-app.use(reports({ requireAdmin, dataDir: DATA_DIR, secret: SESSION_SECRET, secure: PROD }));
+const reportsRouter = reports({ requireAdmin, dataDir: DATA_DIR, secret: SESSION_SECRET, secure: PROD });
+app.use(reportsRouter);
 
 // ---- Discovered creators: what Creator Search sent (admin only) -------------
 if (discovered) app.use(discovered.admin);
@@ -432,6 +433,7 @@ try {
     dataDir: DATA_DIR,
     secure: PROD,
     getRoster: () => rosterRouter.readAll(),
+    reportsApi: reportsRouter.api,
     isAdmin: (req) => !!ADMIN_PASSCODE && validToken(req.signedCookies[COOKIE]),
   }));
 } catch (e) {
