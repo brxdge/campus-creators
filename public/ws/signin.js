@@ -350,7 +350,16 @@
   async function staffSignedIn() {
     let token = null;
     try { token = sessionStorage.getItem(ADMIN_KEY); } catch (e) { /* blocked */ }
-    if (!token) return false;
+    if (!token) {
+      // signed in at /admin with the passcode? that counts here too
+      try {
+        const r = await fetch(`${API}/api/login/admin-session`, { method: 'POST' });
+        if (!r.ok) return false;
+        const d = await r.json();
+        sessionStorage.setItem(ADMIN_KEY, d.token);
+        return true;
+      } catch (e) { return false; }
+    }
     try {
       const res = await fetch(`${API}/api/me`, { headers: { Authorization: `Bearer ${token}` } });
       return res.ok;
