@@ -137,6 +137,9 @@ function open(dataDir) {
     CREATE INDEX IF NOT EXISTS idx_cc_creator ON campaign_creators(creator_id);
     CREATE INDEX IF NOT EXISTS idx_users_brand ON users(brand_id);
   `);
+  // later additions to existing tables (CREATE TABLE IF NOT EXISTS won't add columns to a database that already exists)
+  const has = (t, col) => db.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === col);
+  if (!has('content', 'post_url')) db.exec("ALTER TABLE content ADD COLUMN post_url TEXT NOT NULL DEFAULT ''");
   return db;
 }
 
