@@ -63,7 +63,7 @@ module.exports = function roster(opts = {}) {
   // public — what the Talents page renders
   router.get('/api/roster', (req, res) => {
     res.set('Cache-Control', 'public, max-age=60');
-    res.json({ ambassadors: readAll() });
+    res.json({ ambassadors: readAll().filter((a) => !a.hidden) });
   });
 
   router.get('/api/admin/roster', requireAdmin, (req, res) => {
@@ -101,5 +101,18 @@ module.exports = function roster(opts = {}) {
   });
 
   router.readAll = readAll;       // the Workspace imports from this list
+  // The Workspace can turn a person from a brand report into a roster profile. It is hidden from the public Talents page.
+  router.api = {
+    add(data) {
+      const d = clean(data || {});
+      if (!d.name) return null;
+      const store = readStore();
+      const entry = Object.assign({ id: store.nextId, hidden: true }, d);
+      store.nextId += 1;
+      store.ambassadors.push(entry);
+      writeStore(store);
+      return entry;
+    },
+  };
   return router;
 };

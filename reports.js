@@ -222,6 +222,15 @@ module.exports = function reports(opts = {}) {
       writeStore(store);
       return { report: r, addedCreators, addedPosts };
     },
+    regenerate(id) {
+      const store = readStore();
+      const r = store.items.find((x) => x.id === Number(id));
+      if (!r) return null;
+      r.passcode = newPasscode();
+      r.updated_at = new Date().toISOString();
+      writeStore(store);
+      return r;
+    },
     setCampaign(id, campaignId) {
       const store = readStore();
       const r = store.items.find((x) => x.id === Number(id));

@@ -1,50 +1,47 @@
 # Campus Creators Workspace
 
-Staff, campus ambassadors and brands each sign in to their own part of one app.
+The Campaign Workspace is the same tool BRXDGE uses, set up for Campus Creators. Campaigns, ambassadors, brands, content review, brand approval, conversations and reports are all in one place.
 
 | Page | Who | What |
 | --- | --- | --- |
-| `/workspace` | Staff | Overview, Campaigns, Creators, Content review, Reports, Brands, Team |
-| `/join` | Ambassadors | Apply for an ambassador account (needs staff approval) |
-| `/portal` | Ambassadors and brands | Sign in. Ambassadors upload content; brands approve it |
-| `/admin` | Staff | The original site admin (passcode). Brand reports' look, Talents page, forms |
+| `/signin` | everyone | Choose ambassador, brand or staff sign-in |
+| `/signup` | ambassadors | Create an ambassador account (staff approve it) |
+| `/staff` | staff | The Workspace: Overview, Campaigns, Content, Internal reviews, Client approvals, Creators and pages, Brands, Reports, Inbox, Team |
+| `/account` | ambassadors and brands | An ambassador sees open campaigns, uploads and feedback; a brand reviews plans and content, and opens its reports |
+| `/admin` | staff | The existing admin site (passcode). Its "Open Workspace" link goes to `/staff` |
 
-## Set up (once)
+Old addresses still work: `/workspace` → `/staff`, `/portal` → `/signin`, `/join` → `/signup`.
 
-1. **Node 22.5 or newer** on Railway (for example `NIXPACKS_NODE_VERSION=22`). The Workspace uses the SQLite built into Node.
-2. **Put `DATA_DIR` on a Railway Volume** (for example `/data`). It holds `workspace.db` and the private `content/` folder. Without a volume both are wiped on every deploy.
-3. Open `/admin`, sign in with the passcode, then open `/workspace`. You are let in as an owner.
-4. In **Team**, add a named login for each person (owners manage the team and can delete; managers run campaigns). After that, people sign in at `/workspace` with their own email and password.
-5. Optional: in **Creators**, press **Import from Talents page** to bring the ambassadors already on the public wall in as profiles.
+## Setting up
+
+1. Node 22.5 or newer (the database is `node:sqlite`, nothing to compile).
+2. Put `DATA_DIR` on a persistent volume. `workspace.db` and the submitted content live there.
+3. Set `ADMIN_PASSCODE`. Sign in at `/signin/staff` with username `admin` and the passcode, open **Team**, and add a named login for each person. After that everyone signs in with their own name and password.
+4. For emails (password resets, approvals, staff notices) set `RESEND_API_KEY`, `MAIL_FROM` and `NOTIFY_TO`. Without them everything still works; emails are simply off, and staff pass temporary passwords on by hand.
 
 ## How a campaign runs
 
-1. **Brands**: add the brand, and optionally give its contact a login so they can approve content.
-2. **Campaigns**: create one for the brand. Status `active` opens uploads. A campaign can have a total rate; there is no per-post pay.
-3. **Creators**: ambassadors apply at `/join`. Approve them, then add them to the campaign (search by name, school or handle).
-4. Ambassadors upload photos or videos in `/portal`.
-5. **Content**: staff review each item. Approving needs every checklist item ticked. Asking for changes needs a note. Approved items go to the brand.
-6. The brand approves or asks for changes in `/portal`. Changes go back to the ambassador, who sends a new version (old versions are kept).
-7. Once approved, the ambassador adds the link to their live post.
-8. **Reports**: Performance and Individual reports (PDF and CSV), and a **brand report** built from the campaign for the brand's private link.
+1. **Create it** (Campaigns → Add campaign): brand, approver, deadline, deliverables, owner, platforms, brief and a review checklist. It starts as a draft.
+2. **Share it with the brand.** Give the brand a login (Brands), tick the campaign for it, and the brand approves the plan or asks for changes from `/account`. Going live waits for that yes unless staff override it.
+3. **Add creators.** Pick ambassadors from the roster (search by name), people who only exist in a brand report, or ambassador logins. Or tick **Open to all** and approved ambassadors can join from their account.
+4. **They send content** from `/account`: a file (uploaded in pieces, so big videos work) or a link to the post.
+5. **Internal review.** The team ticks the checklist, comments, then approves or asks for changes. A request for changes starts a conversation on that piece.
+6. **Client approval.** Approved work is sent to the brand, who approves it or asks for changes. A reminder can be sent. The ambassador's approved count follows the brand's approval.
+7. **Reports.** Performance, an Individual report for one ambassador (downloadable), and brand reports built from a campaign. Brand reports are the passcode-protected pages at `/report/<link>`; edit their posts in `/admin` under Brand Reports.
 
-## Passwords
+There are no per-post pay or earnings figures anywhere in the Workspace, because campaigns can be paid as a total rate.
 
-- Passwords are hashed with scrypt; nobody, including staff, can read them.
-- There is no "forgot password" email. Staff reset a password from the creator's or brand's login (Creators, or Brands) and tell them the new one.
-- Changing `ADMIN_PASSCODE` signs the passcode admin out everywhere, but does not affect named logins.
+## Where content is kept
 
-## Settings (Railway variables)
+By default on the server's disk, in `DATA_DIR/submissions`, served only through short-lived signed links. Set the `GDRIVE_*` variables (see `env.example`) to send it to Google Drive instead: one folder per campaign, one per creator.
 
-| Variable | Default | What it does |
-| --- | --- | --- |
-| `DATA_DIR` | `./data` | Where `workspace.db`, `content/` and the JSON stores live. Use a Volume |
-| `CONTENT_MAX_MB` | `150` | Largest photo or video an ambassador can upload |
-| `RESEND_API_KEY`, `NOTIFY_TO`, `MAIL_FROM` | off | If set, the team gets one email digest for new applications, uploads and brand responses |
-| `WORKSPACE_EMAIL_MINUTES` | `3` | How long events are grouped into one email |
+## Accounts and passwords
 
-Nothing is emailed to ambassadors or brands. They see new items when they sign in.
+* Ambassadors sign up themselves and wait as **pending** until staff approve them; staff can also add an ambassador directly and pass on the one-time password shown.
+* Brand logins are made by staff only.
+* Forgot password sends a one-hour reset link by email. Staff can always set a new temporary password from the person's drawer.
+* Ambassador and brand sessions last 30 days and survive a redeploy (only a hash of each token is stored). Staff sessions last 24 hours.
 
 ## Backups
 
-Copy the whole `DATA_DIR` (`workspace.db`, `workspace.db-wal`, `content/`, and the `.json` files). For a consistent copy of the database while the app runs, use `sqlite3 workspace.db ".backup backup.db"`.
+Back up `DATA_DIR`: `workspace.db`, `roster.json`, `reports.json`, `submissions.json` (the contact-form inbox) and the `submissions/` folder of content.
