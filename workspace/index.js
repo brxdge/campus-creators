@@ -177,6 +177,8 @@ module.exports = function workspace(opts = {}) {
         pendingCreators: n("SELECT COUNT(*) n FROM creators WHERE status = 'pending'"),
         brands: n('SELECT COUNT(*) n FROM brands'),
         schools: n("SELECT COUNT(DISTINCT lower(school)) n FROM creators WHERE status = 'approved' AND school != ''"),
+        contentToReview: n("SELECT COUNT(*) n FROM content WHERE status = 'submitted'"),
+        contentWithClient: n("SELECT COUNT(*) n FROM content WHERE status = 'with_client'"),
       },
       pending: h.all("SELECT id, name, school, instagram, tiktok, followers, created_at FROM creators WHERE status = 'pending' ORDER BY created_at DESC LIMIT 8"),
       ending: h.all("SELECT c.id, c.name, c.end_date, b.name AS brand FROM campaigns c JOIN brands b ON b.id = c.brand_id WHERE c.status = 'active' AND c.end_date != '' ORDER BY c.end_date LIMIT 6")
@@ -236,7 +238,7 @@ module.exports = function workspace(opts = {}) {
 
   router.post('/api/ws/creators', staff, (req, res) => {
     const b = req.body || {};
-    const f = creatorFields(b, { followers: 0 });
+    const f = creatorFields(b, { name: '', email: '', school: '', program: '', city: '', province: '', instagram: '', tiktok: '', youtube: '', followers: 0, focus: '', bio: '' });
     if (!f.name) return bad(res, 'Name is required.');
     if (f.email && !EMAIL.test(f.email)) return bad(res, 'That email doesn’t look right.');
     let loginPw = '';
@@ -283,11 +285,13 @@ module.exports = function workspace(opts = {}) {
     const id = idOf(req);
     const c = h.get('SELECT * FROM creators WHERE id = ?', id);
     if (!c) return bad(res, 'Creator not found.', 404);
+    const files = content.filesOf('creator', id);
     h.tx(() => {
       h.run('DELETE FROM creators WHERE id = ?', id);
       if (c.user_id) h.run('DELETE FROM users WHERE id = ?', c.user_id);
       h.log(`${who(req)} deleted ${c.name}`, who(req));
     });
+    content.remove(files);
     res.json({ ok: true });
   });
 
@@ -439,6 +443,7 @@ module.exports = function workspace(opts = {}) {
     if (!c) return bad(res, 'Campaign not found.', 404);
     c.creatorList = h.all(`SELECT cr.id, cr.name, cr.school, cr.city, cr.province, cr.instagram, cr.tiktok, cr.followers, cr.status, x.created_at AS added_at
       FROM campaign_creators x JOIN creators cr ON cr.id = x.creator_id WHERE x.campaign_id = ? ORDER BY cr.name COLLATE NOCASE`, id);
+    c.content = content.forStaffCampaign(id);
     res.json({ campaign: c });
   });
 
@@ -488,7 +493,9 @@ module.exports = function workspace(opts = {}) {
     const id = idOf(req);
     const o = h.get('SELECT * FROM campaigns WHERE id = ?', id);
     if (!o) return bad(res, 'Campaign not found.', 404);
+    const files = content.filesOf('campaign', id);
     h.run('DELETE FROM campaigns WHERE id = ?', id);
+    content.remove(files);
     h.log(`${who(req)} deleted the campaign ${o.name}`, who(req));
     res.json({ ok: true });
   });
@@ -555,6 +562,9 @@ module.exports = function workspace(opts = {}) {
     res.json({ ok: true });
   });
 
+  // ---- content: uploads, internal review, brand approval ----------------------
+  const content = require('./content')({ router, h, bad, line, str, idOf, who, staff, signedIn, dataDir });
+
   // ============================================================
   // PORTAL API (ambassadors and brands, their own data only)
   // ============================================================
@@ -567,7 +577,8 @@ module.exports = function workspace(opts = {}) {
         ? h.all(`SELECT c.id, c.name, c.status, c.start_date, c.end_date, c.brief, b.name AS brand FROM campaign_creators x
             JOIN campaigns c ON c.id = x.campaign_id JOIN brands b ON b.id = c.brand_id WHERE x.creator_id = ? AND c.status != 'draft' ORDER BY c.start_date DESC, c.id DESC`, cr.id)
         : [];
-      return res.json({ role: 'creator', user: publicUser(u), profile: cr, campaigns });
+      for (const c of campaigns) c.content = content.forCreator(cr.id, c.id);
+      return res.json({ role: 'creator', user: publicUser(u), profile: cr, campaigns, platforms: content.PLATFORMS });
     }
     if (u.role === 'brand') {
       const br = h.get('SELECT id, name, contact_name, contact_email, website FROM brands WHERE id = ?', u.brand_id);
@@ -575,6 +586,7 @@ module.exports = function workspace(opts = {}) {
       for (const c of campaigns) {
         c.creators = h.all(`SELECT cr.id, cr.name, cr.school, cr.city, cr.province, cr.instagram, cr.tiktok, cr.followers FROM campaign_creators x
           JOIN creators cr ON cr.id = x.creator_id WHERE x.campaign_id = ? AND cr.status = 'approved' ORDER BY cr.name COLLATE NOCASE`, c.id);
+        c.content = content.forBrand(c.id);
       }
       return res.json({ role: 'brand', user: publicUser(u), brand: br, campaigns });
     }

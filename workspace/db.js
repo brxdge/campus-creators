@@ -94,6 +94,45 @@ function open(dataDir) {
       who TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
+    -- one piece of content a creator posts for a campaign; every re-upload is a new version of the same item
+    CREATE TABLE IF NOT EXISTS content (
+      id INTEGER PRIMARY KEY,
+      campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+      creator_id INTEGER NOT NULL REFERENCES creators(id) ON DELETE CASCADE,
+      platform TEXT NOT NULL DEFAULT 'Instagram',
+      caption TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted','changes_requested','with_client','approved')),
+      changes_from TEXT NOT NULL DEFAULT '' CHECK (changes_from IN ('','staff','client')),
+      checklist TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS content_files (
+      id INTEGER PRIMARY KEY,
+      content_id INTEGER NOT NULL REFERENCES content(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL,
+      file TEXT NOT NULL,
+      original TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL,
+      bytes INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      UNIQUE (content_id, version)
+    );
+    CREATE TABLE IF NOT EXISTS content_feedback (
+      id INTEGER PRIMARY KEY,
+      content_id INTEGER NOT NULL REFERENCES content(id) ON DELETE CASCADE,
+      from_role TEXT NOT NULL,
+      author TEXT NOT NULL DEFAULT '',
+      action TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      version INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_content_campaign ON content(campaign_id);
+    CREATE INDEX IF NOT EXISTS idx_content_creator ON content(creator_id);
+    CREATE INDEX IF NOT EXISTS idx_content_status ON content(status);
+    CREATE INDEX IF NOT EXISTS idx_files_content ON content_files(content_id);
+    CREATE INDEX IF NOT EXISTS idx_feedback_content ON content_feedback(content_id);
     CREATE INDEX IF NOT EXISTS idx_campaigns_brand ON campaigns(brand_id);
     CREATE INDEX IF NOT EXISTS idx_cc_creator ON campaign_creators(creator_id);
     CREATE INDEX IF NOT EXISTS idx_users_brand ON users(brand_id);
