@@ -100,5 +100,6 @@ module.exports = function roster(opts = {}) {
     res.json({ ok: true });
   });
 
+  router.readAll = readAll;       // the Workspace imports from this list
   return router;
 };

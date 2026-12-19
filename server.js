@@ -408,7 +408,8 @@ app.use(submissions({ requireAdmin, dataDir: DATA_DIR, onSubmit: mailer.notifySu
 
 // ---- Campus Ambassadors (Talents page) -------------------------------------
 const roster = require('./roster');
-app.use(roster({ requireAdmin, dataDir: DATA_DIR }));
+const rosterRouter = roster({ requireAdmin, dataDir: DATA_DIR });
+app.use(rosterRouter);
 
 // ---- The Work case studies (Brands page) -----------------------------------
 const cases = require('./cases');
@@ -421,13 +422,29 @@ app.use(reports({ requireAdmin, dataDir: DATA_DIR, secret: SESSION_SECRET, secur
 // ---- Discovered creators: what Creator Search sent (admin only) -------------
 if (discovered) app.use(discovered.admin);
 
+// ---- Workspace: named logins, campaigns, creators and brands ----------------
+// Staff use /workspace, ambassadors apply at /join, ambassadors and brands sign in at /portal.
+// Anyone signed in to /admin with the passcode is treated as an owner there.
+// If it fails to start (e.g. Node older than 22.5), the rest of the site still runs.
+try {
+  const workspace = require('./workspace');
+  app.use(workspace({
+    dataDir: DATA_DIR,
+    secure: PROD,
+    getRoster: () => rosterRouter.readAll(),
+    isAdmin: (req) => !!ADMIN_PASSCODE && validToken(req.signedCookies[COOKIE]),
+  }));
+} catch (e) {
+  console.error('[warn] Workspace is switched off:', e.message);
+}
+
 // ---- static ----------------------------------------------------------------
 app.get('/robots.txt', (req, res) => {
-  res.type('text/plain').send(`User-agent: *\nDisallow: /admin\nDisallow: /report/\nDisallow: /api/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+  res.type('text/plain').send(`User-agent: *\nDisallow: /admin\nDisallow: /workspace\nDisallow: /portal\nDisallow: /report/\nDisallow: /api/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
 });
 
 // sitemap: the two public pages, dated by when their HTML last changed
-const PAGES = [['/', 'index.html', '1.0'], ['/talents', 'talents.html', '0.8'], ['/affiliates', 'affiliates.html', '0.6']];
+const PAGES = [['/', 'index.html', '1.0'], ['/talents', 'talents.html', '0.8'], ['/join', 'join.html', '0.6'], ['/affiliates', 'affiliates.html', '0.6']];
 app.get('/sitemap.xml', (req, res) => {
   const urls = PAGES.map(([loc, file, pri]) => {
     let mod = '';
@@ -459,6 +476,18 @@ app.use((req, res, next) => {
   if (SERVER_FILES.test(req.path)) return res.status(404).end();
   next();
 });
+
+// Workspace pages: staff app, ambassador sign-up, and the sign-in / portal for ambassadors and brands
+function sendPrivate(file, indexable) {
+  return (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!indexable) res.set('X-Robots-Tag', 'noindex, nofollow');
+    res.sendFile(path.join(__dirname, 'public', file));
+  };
+}
+app.get(['/workspace', '/workspace/', '/workspace.html'], sendPrivate('workspace.html'));
+app.get(['/portal', '/portal/', '/portal.html'], sendPrivate('portal.html'));
+app.get(['/join', '/join/', '/join.html'], sendPrivate('join.html', true));
 
 function sendAdmin(req, res) {
   res.set('Cache-Control', 'no-store');

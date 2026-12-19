@@ -1,7 +1,7 @@
 {
   "name": "campus-creators",
   "version": "0.2.0",
-  "description": "Campus Creators — connecting brands to campuses",
+  "description": "Campus Creators \u2014 connecting brands to campuses",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -10,5 +10,8 @@
     "cookie-parser": "^1.4.7",
     "express": "^4.21.2",
     "multer": "^2.0.1"
+  },
+  "engines": {
+    "node": ">=22.5.0"
   }
 }

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Sign in | Campus Creators</title>
+<script src="js/theme.js?v=1"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/workspace.css?v=1">
+</head>
+<body>
+<div class="gate" id="gate" hidden>
+  <form class="gate-box" id="loginForm">
+    <img src="assets/campus-creators-logo.png" alt="Campus Creators" class="gate-logo">
+    <h1>Sign in</h1>
+    <p>For campus ambassadors and brand partners.</p>
+    <label class="f"><span>Email</span><input type="email" id="lEmail" autocomplete="username" required></label>
+    <label class="f"><span>Password</span><input type="password" id="lPass" autocomplete="current-password" required></label>
+    <button type="submit" class="btn wide">Sign in</button>
+    <p class="gate-error" id="gateError" role="alert"></p>
+    <p class="gate-alt">New ambassador? <a href="/join">Apply here</a>.<br>Campus Creators team? <a href="/workspace">Workspace</a>.</p>
+  </form>
+</div>
+<div class="wrap" id="app" hidden>
+  <div class="pbar"><img src="assets/campus-creators-logo.png" alt="Campus Creators">
+    <div class="right"><button type="button" class="thm" data-theme-toggle aria-pressed="false"><span class="thm-i" aria-hidden="true">&#9790;</span><span class="thm-t">Night mode</span></button>
+    <button type="button" class="btn ghost small" id="pwBtn">Password</button><button type="button" class="btn ghost small" id="outBtn">Sign out</button></div></div>
+  <div id="main"></div>
+</div>
+<div class="modal" id="modal" hidden><div class="modal-box"><div class="modal-hd"><h2 id="modalTitle"></h2><button type="button" class="x" id="modalX" aria-label="Close">&times;</button></div><div class="modal-bd" id="modalBody"></div></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="js/portal.js?v=1"></script>
+</body>
+</html>
