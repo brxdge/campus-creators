@@ -204,5 +204,10 @@ module.exports = function submissions(opts = {}) {
     res.send([cols.join(',')].concat(rows).join('\n'));
   });
 
+  // used by the Workspace inbox
+  router.api = {
+    list: () => readAll(),
+    remove(id) { const list = readAll(); const next = list.filter((x) => x.id !== id); if (next.length === list.length) return false; writeAll(next); return true; },
+  };
   return router;
 };

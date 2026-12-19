@@ -321,7 +321,7 @@ app.post('/api/admin/upload', requireAdmin, (req, res) => {
 });
 
 // single image for Brand Reports (logo, creator photo, post thumbnail): photos only, no video
-app.post('/api/admin/upload-image', requireAdmin, (req, res) => {
+function handleImageUpload(req, res) {
   upload.single('file')(req, res, (err) => {
     const f = req.file;
     const discard = () => { if (f) fs.unlink(f.path, () => {}); };
@@ -334,7 +334,8 @@ app.post('/api/admin/upload-image', requireAdmin, (req, res) => {
     if (want !== filename) { fs.renameSync(f.path, path.join(UPLOAD_DIR, want)); filename = want; }
     res.json({ ok: true, filename, url: '/media/' + filename });
   });
-});
+}
+app.post('/api/admin/upload-image', requireAdmin, handleImageUpload);
 
 // ---- admin data ------------------------------------------------------------
 app.get('/api/admin/brands', requireAdmin, (req, res) => {
@@ -404,7 +405,8 @@ app.post('/api/contact', (req, res) => {
 // Each form is saved to the admin inbox first, then emailed to NOTIFY_TO
 // (default hello@campuscreators.ca) when RESEND_API_KEY is set. See mailer.js.
 const submissions = require('./submissions');       // DATA_DIR is defined near the top
-app.use(submissions({ requireAdmin, dataDir: DATA_DIR, onSubmit: mailer.notifySubmission }));
+const submissionsRouter = submissions({ requireAdmin, dataDir: DATA_DIR, onSubmit: mailer.notifySubmission });
+app.use(submissionsRouter);
 
 // ---- Campus Ambassadors (Talents page) -------------------------------------
 const roster = require('./roster');
@@ -423,55 +425,28 @@ app.use(reportsRouter);
 // ---- Discovered creators: what Creator Search sent (admin only) -------------
 if (discovered) app.use(discovered.admin);
 
-// ---- Workspace: named logins, campaigns, creators and brands ----------------
-// Staff use /workspace, ambassadors apply at /join, ambassadors and brands sign in at /portal.
-// Anyone signed in to /admin with the passcode is treated as an owner there.
-// If it fails to start (e.g. Node older than 22.5), the rest of the site still runs.
+// ---- Workspace: the Campaign Workspace (ported from BRXDGE) ----------------
+// Staff sign in at /signin (or with the admin passcode), ambassadors sign up at /signup and use
+// /account, brands sign in at /signin/brand. If it fails to start (e.g. Node older than 22.5),
+// the rest of the site still runs.
 try {
   const workspace = require('./workspace');
-  app.use(workspace({
+  const ws = workspace({
     dataDir: DATA_DIR,
-    secure: PROD,
     getRoster: () => rosterRouter.readAll(),
+    rosterApi: rosterRouter.api,
     reportsApi: reportsRouter.api,
-    notifyStaff: mailer.notifyStaff,
-    siteUrl: SITE_URL,
-    notifyWindowMs: Math.max(0.01, Number(process.env.WORKSPACE_EMAIL_MINUTES || 3)) * 60 * 1000,   // how long to group Workspace emails
+    submissionsApi: submissionsRouter.api,
+    mailer,
+    passcode: ADMIN_PASSCODE,
     isAdmin: (req) => !!ADMIN_PASSCODE && validToken(req.signedCookies[COOKIE]),
-  }));
+  });
+  app.use(ws);
+  app.post('/upload', ws.requireAuth, handleImageUpload);
 } catch (e) {
   console.error('[warn] Workspace is switched off:', e.message);
 }
 
-// ---- static ----------------------------------------------------------------
-app.get('/robots.txt', (req, res) => {
-  res.type('text/plain').send(`User-agent: *\nDisallow: /admin\nDisallow: /workspace\nDisallow: /portal\nDisallow: /report/\nDisallow: /api/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
-});
-
-// sitemap: the two public pages, dated by when their HTML last changed
-const PAGES = [['/', 'index.html', '1.0'], ['/talents', 'talents.html', '0.8'], ['/join', 'join.html', '0.6'], ['/affiliates', 'affiliates.html', '0.6']];
-app.get('/sitemap.xml', (req, res) => {
-  const urls = PAGES.map(([loc, file, pri]) => {
-    let mod = '';
-    try { mod = fs.statSync(path.join(__dirname, 'public', file)).mtime.toISOString().slice(0, 10); } catch (e) {}
-    return `  <url><loc>${SITE_URL}${loc}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}<priority>${pri}</priority></url>`;
-  }).join('\n');
-  res.type('application/xml').set('Cache-Control', 'public, max-age=3600')
-    .send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
-});
-
-// clean URLs: /talents is the real address; old .html addresses redirect to it
-app.get('/talents.html', (req, res) => res.redirect(301, '/talents' + (req._parsedUrl.search || '')));
-app.get(['/creators', '/creators/'], (req, res) => res.redirect(301, '/talents'));   // old Wix page
-app.get('/index.html', (req, res) => res.redirect(301, '/' + (req._parsedUrl.search || '')));
-app.get(['/talents', '/talents/'], (req, res) => {
-  res.set('Cache-Control', 'no-cache');
-  res.sendFile(path.join(__dirname, 'public', 'talents.html'));
-});
-// legal pages: the site footer links to /privacy and /terms, so those clean addresses must work
-// (the .html addresses stay as they are in case anything external already links to them)
-app.get(['/privacy', '/privacy/'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'privacy.html')); });
-app.get(['/terms', '/terms/'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'terms.html')); });
 // the affiliate sign-up page (its form saves to the Affiliate applications inbox in the admin)
 app.get('/affiliates.html', (req, res) => res.redirect(301, '/affiliates' + (req._parsedUrl.search || '')));
 app.get(['/affiliates', '/affiliates/'], (req, res) => {
@@ -486,17 +461,22 @@ app.use((req, res, next) => {
   next();
 });
 
-// Workspace pages: staff app, ambassador sign-up, and the sign-in / portal for ambassadors and brands
+// Workspace pages: the sign-in, the ambassador / brand account and the staff Workspace
 function sendPrivate(file, indexable) {
   return (req, res) => {
-    res.set('Cache-Control', 'no-store');
+    res.set('Cache-Control', 'no-cache');
     if (!indexable) res.set('X-Robots-Tag', 'noindex, nofollow');
     res.sendFile(path.join(__dirname, 'public', file));
   };
 }
-app.get(['/workspace', '/workspace/', '/workspace.html'], sendPrivate('workspace.html'));
-app.get(['/portal', '/portal/', '/portal.html'], sendPrivate('portal.html'));
-app.get(['/join', '/join/', '/join.html'], sendPrivate('join.html', true));
+app.get(['/signin', '/signin/', '/signup', '/signup/', '/reset-password'], sendPrivate('signin.html', true));
+app.get('/signin/:kind', (req, res, next) => (['talent', 'brand', 'staff'].includes(req.params.kind) ? sendPrivate('signin.html', true)(req, res) : next()));
+app.get(['/staff', '/staff/'], sendPrivate('staff.html'));
+app.get(['/account', '/account/'], sendPrivate('account.html'));
+// the old addresses still work
+app.get(['/workspace', '/workspace/', '/workspace.html'], (req, res) => res.redirect(302, '/staff'));
+app.get(['/portal', '/portal/', '/portal.html'], (req, res) => res.redirect(302, '/signin'));
+app.get(['/join', '/join/', '/join.html'], (req, res) => res.redirect(301, '/signup'));
 
 function sendAdmin(req, res) {
   res.set('Cache-Control', 'no-store');

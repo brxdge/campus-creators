@@ -1,68 +1,64 @@
-// Private content files: images and videos that creators upload for a campaign.
-// They live in DATA_DIR/content (not in the public /media folder) and are only
-// ever served through an authorised route in content.js.
+// Content files kept on the server's own storage (the Railway volume),
+// used when Google Drive isn't connected. Same shape as the Drive upload in
+// drive.js: start one, then send it in pieces (8 MB each) until it's all there.
+//
+//   GDRIVE not set  -> files land here, in <volume>/submissions/<campaign>/
+//   LOCAL_MAX_UPLOAD_MB   the biggest file taken (default 1024)
+//   LOCAL_MIN_FREE_MB     disk space always kept free (default 512)
+
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const multer = require('multer');
 
-const STORED = /^[a-f0-9]{24}\.(jpg|png|webp|mp4|mov|webm)$/;
-const TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
-const ALLOWED_EXT = ['jpg', 'jpeg', 'png', 'webp', 'mp4', 'mov', 'webm'];
+const ROOT = path.join(process.env.DATA_DIR || path.join(__dirname, '..', 'data'), 'submissions');
+const CHUNK = 8 * 1024 * 1024; // the same as Drive, so the page sends the same way
+const MAX_BYTES = Math.max(1, Number(process.env.LOCAL_MAX_UPLOAD_MB) || 1024) * 1024 * 1024;
+const KEEP_FREE = Math.max(0, Number(process.env.LOCAL_MIN_FREE_MB) || 512) * 1024 * 1024;
+const PREFIX = 'local:';
 
-// Look at the file's real bytes, not its name or mimetype, so a renamed script can never be stored as content.
-function sniff(fullPath) {
-  const buf = Buffer.alloc(16);
-  let fd;
-  try { fd = fs.openSync(fullPath, 'r'); fs.readSync(fd, buf, 0, 16, 0); }
-  catch (e) { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { ext: 'jpg', kind: 'photo' };
-  if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: 'png', kind: 'photo' };
-  if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return { ext: 'webp', kind: 'photo' };
-  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return { ext: 'webm', kind: 'video' };
-  const box = buf.toString('latin1', 4, 8);
-  if (box === 'ftyp') return { ext: buf.toString('latin1', 8, 12) === 'qt  ' ? 'mov' : 'mp4', kind: 'video' };
-  if (['moov', 'mdat', 'wide', 'free', 'skip'].includes(box)) return { ext: 'mov', kind: 'video' };
-  return null;
+// what a file is served as, by its ending (never by what the browser said it was)
+const TYPES = {
+  mp4: 'video/mp4', m4v: 'video/x-m4v', mov: 'video/quicktime', webm: 'video/webm', avi: 'video/x-msvideo', mkv: 'video/x-matroska', '3gp': 'video/3gpp',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf',
+};
+const extOf = (name) => { const m = /\.([a-z0-9]{1,5})$/i.exec(String(name || '')); return m && TYPES[m[1].toLowerCase()] ? m[1].toLowerCase() : 'bin'; };
+const typeOf = (key) => TYPES[extOf(key)] || 'application/octet-stream';
+
+const isLocal = (session) => String(session || '').startsWith(PREFIX);
+const KEY = /^\d+\/[a-f0-9]{32}\.[a-z0-9]{1,5}$/;
+const abs = (key) => (KEY.test(key) ? path.join(ROOT, key) : null);
+const part = (session) => { const k = String(session).slice(PREFIX.length); return abs(k) && `${abs(k)}.part`; };
+
+function freeBytes() {
+  try { const s = fs.statfsSync(fs.existsSync(ROOT) ? ROOT : path.dirname(ROOT)); return Number(s.bavail) * Number(s.bsize); } catch (e) { return Infinity; }
 }
 
-module.exports = function files(dataDir, maxMb) {
-  const dir = path.join(dataDir, 'content');
-  fs.mkdirSync(dir, { recursive: true });
-  const upload = multer({
-    storage: multer.diskStorage({
-      destination: (req, file, cb) => cb(null, dir),
-      filename: (req, file, cb) => cb(null, crypto.randomBytes(12).toString('hex') + '.upload'),   // never trust the uploaded name
-    }),
-    limits: { fileSize: maxMb * 1024 * 1024, files: 1, fields: 10, fieldSize: 4096 },
-    fileFilter: (req, file, cb) => {
-      const ext = String(file.originalname || '').split('.').pop().toLowerCase();
-      if (!/^(image|video)\//.test(file.mimetype) && !ALLOWED_EXT.includes(ext)) return cb(new Error('TYPE'));
-      cb(null, true);
-    },
-  });
-  const remove = (name) => { if (STORED.test(String(name))) fs.unlink(path.join(dir, name), () => {}); };
+// Starts a file for a campaign. Returns the session text to keep with the upload.
+function start({ campaignId, name, size }) {
+  if (freeBytes() < size + KEEP_FREE) { const e = new Error('The server is out of space.'); e.code = 'FULL'; throw e; }
+  const key = `${Number(campaignId)}/${crypto.randomBytes(16).toString('hex')}.${extOf(name)}`;
+  fs.mkdirSync(path.dirname(path.join(ROOT, key)), { recursive: true });
+  fs.writeFileSync(`${path.join(ROOT, key)}.part`, '');
+  return PREFIX + key;
+}
 
-  // Run the upload, check the real contents, and give the file its final name.
-  // Calls back with (errorMessage | null, { file, original, kind, bytes, fields }).
-  function receive(req, res, done) {
-    upload.single('file')(req, res, (err) => {
-      const f = req.file;
-      const discard = () => { if (f) fs.unlink(f.path, () => {}); };
-      if (err) {
-        discard();
-        if (err.code === 'LIMIT_FILE_SIZE') return done(`That file is over ${maxMb} MB. Compress it or send a shorter cut.`);
-        if (err.message === 'TYPE') return done('Upload a JPG, PNG, WEBP, MP4, MOV or WEBM file.');
-        return done('The upload failed. Check your connection and try again.');
-      }
-      if (!f) return done('Choose a file to upload.');
-      const real = sniff(f.path);
-      if (!real) { discard(); return done('That file isn’t a real image or video.'); }
-      const name = path.basename(f.filename, '.upload') + '.' + real.ext;
-      try { fs.renameSync(f.path, path.join(dir, name)); }
-      catch (e) { discard(); return done('Could not save that file. Try again.'); }
-      done(null, { file: name, original: String(f.originalname || '').slice(0, 120), kind: real.kind, bytes: f.size, fields: req.body || {} });
-    });
-  }
-  return { dir, receive, remove, stored: (n) => STORED.test(String(n)), typeOf: (n) => TYPES[String(n).split('.').pop()] || 'application/octet-stream' };
-};
+// Adds the piece that starts at byte `start`. { done:false, next } until the
+// last one, then { done:true, file:{ key } }.
+function piece(session, buf, start, total) {
+  const p = part(session);
+  if (!p) throw Object.assign(new Error('bad upload'), { status: 404 });
+  let have;
+  try { have = fs.statSync(p).size; } catch (e) { throw Object.assign(new Error('upload gone'), { status: 410 }); }
+  if (have !== start) return { done: false, next: have };
+  fs.appendFileSync(p, buf);
+  const next = start + buf.length;
+  if (next < total) return { done: false, next };
+  fs.renameSync(p, p.slice(0, -'.part'.length));
+  return { done: true, file: { key: String(session).slice(PREFIX.length) } };
+}
+
+function discard(session) { const p = isLocal(session) && part(session); if (p) fs.rmSync(p, { force: true }); }
+function removeFile(key) { const p = abs(key); if (p) fs.rmSync(p, { force: true }); }
+function removeCampaign(id) { fs.rmSync(path.join(ROOT, String(Number(id))), { recursive: true, force: true }); }
+
+module.exports = { CHUNK, MAX_BYTES, isLocal, start, piece, discard, removeFile, removeCampaign, abs, typeOf };
