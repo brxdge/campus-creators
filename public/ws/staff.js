@@ -1403,7 +1403,7 @@
       + `<dt>Creators</dt><dd>${picked.length ? esc(picked.map((r) => r.name).join(', ')) : 'None yet'}</dd>`
       + (notes ? `<dt>Notes</dt><dd>${esc(notes)}</dd>` : '')
       + (camp ? `<dt>Campaign</dt><dd>${esc(camp.name)}</dd>` : '')
-      + `<dt>Link</dt><dd>${esc(`${location.host}/report/${slug}`)}</dd><dt>Passcode</dt><dd>Made when you add it</dd>`;
+      + `<dt>Link and passcode</dt><dd>Made when you add it</dd>`;
   }
   async function uploadLogo(file) {
     if (file.size > 8 * 1024 * 1024) throw Object.assign(new Error('That image is too big. Use one under 8 MB.'), { field: 'brandLogo' });

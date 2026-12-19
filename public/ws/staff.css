@@ -772,3 +772,5 @@ html.dark-mode select,html.dark-mode input,html.dark-mode textarea{color-scheme:
 /* Campus Creators wordmark: the star, then CAMPUS CREATORS stacked tight */
 .mark b{line-height:1.02;font-size:17px;letter-spacing:.04em}
 .mark svg{width:30px;height:30px}
+/* report links are long (24 characters): let them wrap inside the card */
+.who small,.crow .info small{overflow-wrap:anywhere}

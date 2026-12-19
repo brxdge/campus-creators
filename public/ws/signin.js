@@ -229,8 +229,8 @@
     const platforms = ['TikTok', 'Instagram', 'YouTube', 'Twitch', 'Facebook', 'X / Twitter', 'Snapchat', 'Other'];
     view.innerHTML = `
       <span class="kind">${icon('talent')} Ambassador</span>
-      <h2 class="disp">Join the roster</h2>
-      <p class="lead">Creators and pages: create your account and tell us where you post. We review every application.</p>
+      <h2 class="disp">Become an ambassador</h2>
+      <p class="lead">Create your account and tell us where you post. We review every application, and approved ambassadors can join campaigns.</p>
       <form id="form" novalidate>
         ${alertBox}
         ${field('name', 'Full name', 'text', 'autocomplete="name" required maxlength="120"')}
