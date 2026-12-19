@@ -10,7 +10,8 @@
   const CREATOR_STATUS = ['pending', 'approved', 'rejected', 'paused'];
 
   let ME = null;
-  const view = { creators: { q: '', status: '' }, campaigns: { q: '', status: '' } };
+  const view = { creators: { q: '', status: '' }, campaigns: { q: '', status: '' }, content: { q: '', status: 'submitted' } };
+  const CONTENT_LABEL = { submitted: 'Needs review', changes_requested: 'Changes requested', with_client: 'With brand', approved: 'Approved' };
 
   // ---- api / ui helpers -------------------------------------------------------
   async function api(method, url, body) {
@@ -78,7 +79,7 @@
   // ---- router -----------------------------------------------------------------
   const routes = {
     overview: viewOverview, campaigns: viewCampaigns, campaign: viewCampaign,
-    creators: viewCreators, brands: viewBrands, team: viewTeam,
+    creators: viewCreators, content: viewContent, brands: viewBrands, team: viewTeam,
   };
   async function route() {
     if (!ME) return;
@@ -92,10 +93,14 @@
     refreshBadge();
   }
   window.addEventListener('hashchange', route);
+  // clicking the page you're already on refreshes it (the hash doesn't change, so hashchange wouldn't fire)
+  $('#nav').addEventListener('click', (e) => { const a = e.target.closest('a'); if (a && a.getAttribute('href') === location.hash) route(); });
   async function refreshBadge() {
     try {
       const r = await api('GET', '/api/ws/creators?status=pending');
       const b = $('#bdgPending'); b.hidden = !r.creators.length; b.textContent = r.creators.length;
+      const o = await api('GET', '/api/ws/overview');
+      const cb = $('#bdgContent'); cb.hidden = !o.counts.contentToReview; cb.textContent = o.counts.contentToReview;
     } catch (e) {}
   }
 
@@ -112,7 +117,7 @@
         ${tile(c.creators, 'Approved ambassadors', '#creators')}
         ${tile(c.pendingCreators, 'Waiting for review', '#creators')}
         ${tile(c.brands, 'Brands', '#brands')}
-        ${tile(c.schools, 'Schools', '#creators')}
+        ${tile(c.contentToReview, 'Content to review', '#content')}
       </div>
       <div class="cols">
         <div class="card"><h2>Applications to review</h2>
@@ -188,7 +193,9 @@
           <dt>Dates</dt><dd>${c.start_date || c.end_date ? esc(dateText(c.start_date) || '…') + ' → ' + esc(dateText(c.end_date) || '…') : '—'}</dd>
           <dt>Total rate</dt><dd>${c.total_rate == null ? '—' : esc(money(c.total_rate))}</dd>
           <dt>Brief</dt><dd class="brief">${c.brief ? esc(c.brief) : '—'}</dd></dl></div>
-      </div>`;
+      </div>
+      <div class="card" style="margin-top:16px"><h2>Content (${c.content.length})</h2>
+        ${c.content.length ? `<div class="cgrid">${c.content.map(contentCard).join('')}</div>` : '<p class="sub">Nothing uploaded for this campaign yet.</p>'}</div>`;
     main.dataset.campaign = JSON.stringify(c);
   }
 
@@ -295,6 +302,62 @@
       ${ME.staffRole === 'owner' ? `<h3>Danger zone</h3><button class="btn danger small" data-act="del-brand" data-id="${b.id}">Delete this brand</button>` : ''}`, true);
   }
 
+  // ---- content: review queue ----------------------------------------------------------
+  const cpill = (c) => `<span class="pill ${esc(c.status)}">${esc(c.status === 'changes_requested' && c.changesFrom === 'client' ? 'Brand wants changes' : CONTENT_LABEL[c.status] || c.status)}</span>`;
+  const thumb = (c, big) => c.kind === 'video'
+    ? `<video class="${big ? 'media' : 'thumb'}" src="${esc(c.url)}${big ? '' : '#t=0.1'}" preload="metadata" ${big ? 'controls playsinline' : 'muted playsinline'}></video>`
+    : `<img class="${big ? 'media' : 'thumb'}" src="${esc(c.url)}" alt="${esc(c.creator.name)}’s ${esc(c.platform)} post" loading="lazy">`;
+  const contentCard = (c) => `<button type="button" class="ccard" data-act="open-content" data-id="${c.id}">${thumb(c)}
+    <span class="ccard-b"><b>${esc(c.creator.name)}</b><span class="sub">${esc(c.campaign)} · ${esc(c.platform)}${c.version > 1 ? ' · v' + c.version : ''}</span>${cpill(c)}<span class="sub">${ago(c.updatedAt)}</span></span></button>`;
+
+  async function viewContent(main) {
+    const v = view.content;
+    main.innerHTML = `
+      <div class="hd"><div><h1>Content</h1><p>Review what ambassadors upload. Approved items go to the brand.</p></div></div>
+      <div class="bar"><input type="search" id="ctq" placeholder="Search creator, campaign or brand" value="${esc(v.q)}" aria-label="Search content"><div class="chips" id="ctChips"></div></div>
+      <div id="ctList"></div>`;
+    const load = async () => {
+      const qs = new URLSearchParams(); if (v.q) qs.set('q', v.q); if (v.status) qs.set('status', v.status);
+      const r = await api('GET', '/api/ws/content?' + qs);
+      const n = (s) => r.counts[s] || 0;
+      $('#ctChips').innerHTML = ['submitted', 'changes_requested', 'with_client', 'approved', ''].map((s) =>
+        `<button class="chip${v.status === s ? ' on' : ''}" data-act="ct-filter" data-status="${s}">${s ? CONTENT_LABEL[s] + ' (' + n(s) + ')' : 'All'}</button>`).join('');
+      $('#ctList').innerHTML = r.content.length ? `<div class="cgrid">${r.content.map(contentCard).join('')}</div>`
+        : `<div class="empty">${v.q || v.status ? (v.status === 'submitted' && !v.q ? 'Nothing is waiting for review. 🎉' : 'Nothing matches.') : 'No content yet. Approved ambassadors upload from their portal.'}</div>`;
+    };
+    let t; $('#ctq').addEventListener('input', (e) => { v.q = e.target.value.trim(); clearTimeout(t); t = setTimeout(() => load().catch(fail), 200); });
+    main._reload = load;
+    await load();
+  }
+
+  async function openContent(id) {
+    const { content: c } = await api('GET', '/api/ws/content/' + id);
+    const tl = c.feedback.map((f) => `<li><div class="grow"><b>${esc(f.author || f.from_role)}</b> · ${esc({ submitted: 'uploaded', resubmitted: 'sent a new version', approved: 'approved it for the brand', changes: 'asked for changes', client_approved: 'approved', client_changes: 'asked for changes' }[f.action] || f.action)}${f.version > 1 ? ' (v' + f.version + ')' : ''}${f.note ? `<span class="sub" style="white-space:pre-wrap">${esc(f.note)}</span>` : ''}</div><span class="when">${ago(f.created_at)}</span></li>`).join('');
+    let actions = '';
+    if (c.status === 'submitted') {
+      actions = `<h3>Review</h3><form id="reviewForm" data-id="${c.id}">
+        <div class="checks">${c.checklist.map((k) => `<label><input type="checkbox" name="${k.key}"${c.lastChecklist && c.lastChecklist[k.key] ? '' : ''}> <span>${esc(k.label)}</span></label>`).join('')}</div>
+        <label class="f"><span>Note (required if you ask for changes; the creator sees it)</span><textarea name="note" maxlength="1000"></textarea></label>
+        <p class="err" id="formErr"></p>
+        <div class="modal-ft"><button type="button" class="btn ghost" data-act="review-changes">Request changes</button><button type="button" class="btn" data-act="review-approve">Approve and send to ${esc(c.brand)}</button></div></form>`;
+    } else if (c.status === 'with_client') {
+      actions = `<h3>Waiting on ${esc(c.brand)}</h3><p class="sub">The brand approves from their portal. If they answered you by email instead, record it here.</p>
+        <form id="clientForm" data-id="${c.id}"><label class="f"><span>How did they respond?</span><textarea name="note" maxlength="1000" placeholder="e.g. Approved by email on Dec 3"></textarea></label><p class="err" id="formErr"></p>
+        <div class="modal-ft"><button type="button" class="btn ghost" data-act="client-record" data-action="changes">They want changes</button><button type="button" class="btn" data-act="client-record" data-action="approve">They approved</button></div></form>`;
+    } else if (c.status === 'changes_requested') {
+      actions = `<p class="note">Waiting on ${c.changesFrom === 'client' ? 'the creator to fix what the brand asked for' : 'the creator to send a new version'}.</p>`;
+    }
+    openModal(c.creator.name + ' · ' + c.campaign, `
+      <div class="cview">${thumb(c, true)}</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 4px">${cpill(c)}<span class="sub" style="display:inline">${esc(c.platform)} · ${esc(c.brand)} · ${esc(c.creator.school || 'No school')} · v${c.version}</span></div>
+      ${c.caption ? `<p class="brief" style="margin:8px 0">${esc(c.caption)}</p>` : '<p class="sub">No caption.</p>'}
+      ${c.versions.length > 1 ? `<p class="sub">Earlier versions: ${c.versions.slice(1).map((v) => `<a href="${esc(v.url)}" target="_blank" rel="noopener">v${v.version}</a>`).join(', ')}</p>` : ''}
+      <p><a href="${esc(c.url)}" target="_blank" rel="noopener">Open full size ↗</a></p>
+      ${actions}
+      <h3>History</h3><ul class="list">${tl}</ul>
+      <h3>Danger zone</h3><button class="btn danger small" data-act="del-content" data-id="${c.id}">Delete this item and its files</button>`, true);
+  }
+
   // ---- team ---------------------------------------------------------------------
   async function viewTeam(main) {
     const { team, canManage } = await api('GET', '/api/ws/team');
@@ -322,6 +385,23 @@
         case 'camp-filter': view.campaigns.status = t.dataset.status; route(); break;
         case 'cr-filter': view.creators.status = t.dataset.status; route(); break;
         case 'open-campaign': location.hash = '#campaign/' + id; break;
+        case 'ct-filter': view.content.status = t.dataset.status; route(); break;
+        case 'open-content': await openContent(id); break;
+        case 'review-approve': case 'review-changes': {
+          const f = $('#reviewForm');
+          const checklist = {}; $$('input[type=checkbox]', f).forEach((i) => { checklist[i.name] = i.checked; });
+          const approve = act === 'review-approve';
+          try { await api('POST', `/api/ws/content/${f.dataset.id}/review`, { action: approve ? 'approve' : 'changes', checklist, note: f.note.value }); }
+          catch (err) { $('#formErr').textContent = err.message; break; }
+          closeModal(); toast(approve ? 'Approved and sent to the brand' : 'Sent back to the creator'); route(); break;
+        }
+        case 'client-record': {
+          const f = $('#clientForm');
+          try { await api('POST', `/api/ws/content/${f.dataset.id}/client-review`, { action: t.dataset.action, note: f.note.value }); }
+          catch (err) { $('#formErr').textContent = err.message; break; }
+          closeModal(); toast('Recorded'); route(); break;
+        }
+        case 'del-content': if (confirm('Delete this item and every version of its file? This can’t be undone.')) { await api('DELETE', '/api/ws/content/' + id); closeModal(); toast('Deleted'); route(); } break;
         case 'new-campaign': {
           await campaignForm(null);
           if (t.dataset.brand) { const s = $('#campForm [name=brandId]'); if (s) s.value = t.dataset.brand; }
