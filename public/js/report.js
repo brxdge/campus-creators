@@ -206,8 +206,6 @@
         grid.appendChild(a);
       });
       el.appendChild(grid);
-    } else {
-      el.appendChild(h('p', 'rp-noposts', 'No posts linked yet.'));
     }
     return el;
   }
