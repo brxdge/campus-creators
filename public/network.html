@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network | Campus Creators</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#131315">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/network.css?v=1">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<div id="boot" class="boot" role="status">Opening the Network…</div>
+
+<div id="app" class="shell" hidden>
+  <aside class="side" id="side" aria-label="Network navigation">
+    <div class="brand">
+      <img src="/assets/campus-creators-logo.png" alt="Campus Creators">
+      <span class="tag">Network</span>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="who" id="who"></div>
+  </aside>
+  <div class="scrim" id="scrim" data-act="menu"></div>
+  <div class="main">
+    <header class="topbar">
+      <button class="menu" type="button" data-act="menu" aria-label="Open menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <span class="topbar-title">Network</span>
+    </header>
+    <main id="view" tabindex="-1"></main>
+  </div>
+</div>
+
+<div id="modal" class="modal" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="/js/network/core.js?v=1"></script>
+<script src="/js/network/directory.js?v=1"></script>
+<script src="/js/network/form.js?v=1"></script>
+<script src="/js/network/person.js?v=1"></script>
+<script src="/js/network/shortlists.js?v=1"></script>
+<script src="/js/network/import.js?v=1"></script>
+<script src="/js/network/access.js?v=1"></script>
+<script src="/js/network/main.js?v=1"></script>
+</body>
+</html>

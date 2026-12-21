@@ -41,5 +41,6 @@ module.exports = function workspace(opts = {}) {
   require('./campaigns')(router, { db, requireAuth: staff.requireAuth, roster, reports: reports.store });
   reports.routes(router, { db, requireAuth: staff.requireAuth, roster });
   router.requireAuth = staff.requireAuth;
+  router.listManagers = () => db.prepare('SELECT username, createdAt FROM managers ORDER BY createdAt ASC').all();   // used by the Network's team access screen
   return router;
 };

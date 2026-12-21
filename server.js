@@ -429,6 +429,7 @@ if (discovered) app.use(discovered.admin);
 // Staff sign in at /signin (or with the admin passcode), ambassadors sign up at /signup and use
 // /account, brands sign in at /signin/brand. If it fails to start (e.g. Node older than 22.5),
 // the rest of the site still runs.
+let networkOn = false;
 try {
   const workspace = require('./workspace');
   const ws = workspace({
@@ -443,6 +444,18 @@ try {
   });
   app.use(ws);
   app.post('/upload', ws.requireAuth, handleImageUpload);
+
+  // Network: the team's private database of creators, ambassadors and affiliates (/staff/network).
+  // Hidden: nothing links to it, it is noindex, and no staff login can open it until an admin
+  // gives that login a role on its Team access screen. NETWORK_CRM=off switches it off entirely.
+  if (String(process.env.NETWORK_CRM || '').toLowerCase() !== 'off') {
+    try {
+      app.use(require('./network')({ dataDir: DATA_DIR, requireAuth: ws.requireAuth, listStaff: ws.listManagers }));
+      networkOn = true;
+    } catch (e) {
+      console.error('[warn] Network is switched off:', e.message);
+    }
+  }
 } catch (e) {
   console.error('[warn] Workspace is switched off:', e.message);
 }
@@ -479,6 +492,7 @@ function sendPrivate(file, indexable) {
 app.get(['/signin', '/signin/', '/signup', '/signup/', '/reset-password'], sendPrivate('signin.html', true));
 app.get('/signin/:kind', (req, res, next) => (['talent', 'brand', 'staff'].includes(req.params.kind) ? sendPrivate('signin.html', true)(req, res) : next()));
 app.get(['/staff', '/staff/'], sendPrivate('staff.html'));
+app.get(['/staff/network', '/staff/network/'], (req, res, next) => (networkOn ? sendPrivate('network.html')(req, res) : next()));
 app.get(['/account', '/account/'], sendPrivate('account.html'));
 // the old addresses still work
 app.get(['/workspace', '/workspace/', '/workspace.html'], (req, res) => res.redirect(302, '/staff'));

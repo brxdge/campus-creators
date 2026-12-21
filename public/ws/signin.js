@@ -344,8 +344,8 @@
     } catch (e) { return false; }
   }
 
-  // Only these two places, never an arbitrary ?next= address.
-  const staffHome = () => '/staff';
+  // Only these places, never an arbitrary ?next= address.
+  const staffHome = () => (new URLSearchParams(location.search).get('next') === 'network' ? '/staff/network' : '/staff');
 
   async function staffSignedIn() {
     let token = null;
