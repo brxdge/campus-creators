@@ -454,6 +454,13 @@ app.get(['/affiliates', '/affiliates/'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'affiliates.html'));
 });
 
+// the Ambassadors (Talents) page: the site links to /talents, so serve it there
+app.get('/talents.html', (req, res) => res.redirect(301, '/talents' + (req._parsedUrl.search || '')));
+app.get(['/talents', '/talents/'], (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'public', 'talents.html'));
+});
+
 // Server code must never be downloadable, even if it's copied into public/ by mistake.
 const SERVER_FILES = /\/(server|db|submissions|roster|cases|reports|transfer-media|backup-live-media)\.js$|\/package(-lock)?\.json$|\.(env|map|log|bak)$/i;
 app.use((req, res, next) => {
