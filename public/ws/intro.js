@@ -33,11 +33,11 @@
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 700);
   }
 
-  // Start once the heavy Inter weight is in, so the letters don't change
-  // font mid-animation; never wait more than 800ms for it.
+  // Start once the wordmark's font is in (heavy Inter, or data-font on the
+  // overlay), so the letters don't change font mid-animation; never wait more than 800ms for it.
   var fallback = setTimeout(play, 800);
   try {
-    document.fonts.load('900 100px Inter').then(function () { clearTimeout(fallback); play(); }, function () {});
+    document.fonts.load(el.getAttribute('data-font') || '900 100px Inter').then(function () { clearTimeout(fallback); play(); }, function () {});
   } catch (e) { /* older browser: the timeout starts it */ }
 
   function skip() { if (ready && !finished) finish(); }

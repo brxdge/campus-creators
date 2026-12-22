@@ -59,7 +59,7 @@
   };
   const ico = (k, c = 'i') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
   const ini = (n) => String(n || '?').split(/\s+/).map((w) => w[0] || '').join('').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
-  const AVC = ['#141414', '#5b4a3c', '#3f4f63', '#4c5e4d', '#634a5c', '#5f5a48'];
+  const AVC = ['#3A3A40', '#8A4B38', '#5E2A1C', '#55575D', '#6B5842', '#2F4A63']; // the site's ink and warm darks (no bright red: that means urgent)
   const avColor = (n) => AVC[[...String(n || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % AVC.length];
   const av = (name, photo, cls = '') => `<i class="av ${cls}" style="background:${avColor(name)}">${esc(ini(name))}${photo ? `<img src="${esc(photo)}" alt="" loading="lazy">` : ''}</i>`;
   // a broken photo just falls back to the initials underneath
@@ -71,7 +71,7 @@
   const fmtSize = (n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : n >= 1048576 ? `${Math.round(n / 1048576)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
   const DAY = 86400000;
-  const ts = (s) => { const t = Date.parse(s || ''); return Number.isNaN(t) ? 0 : t; };
+  const ts = (s) => { if (typeof s === 'number') return s; const t = Date.parse(s || ''); return Number.isNaN(t) ? 0 : t; };
   const date = (s, year = true) => { const t = ts(s); return t ? new Date(t).toLocaleDateString('en-US', year ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' }) : '—'; };
   function ago(s) {
     const t = ts(s); if (!t) return '';
@@ -281,7 +281,7 @@
       const LIMIT = 7;
       const vis = ui.ovAll ? shown : shown.slice(0, LIMIT);
       const rows = vis.map((i) => `<div class="row ax${i.sev === 2 ? ' urgent' : ''}" ${i.attrs} role="button" tabindex="0"><span class="axi ${i.tone}">${ico(i.ic)}</span><div class="info"><b>${i.title}</b><small>${i.sub}</small></div>${i.acts || `<span class="ago">${esc(ago(i.t))}</span>`}</div>`).join('');
-      const more = shown.length > LIMIT ? `<div class="more"><button class="btn sm" type="button" data-act="ov-more">${ui.ovAll ? 'Show fewer' : `Show ${shown.length - LIMIT} more`}</button></div>` : '';
+      const more = shown.length > LIMIT ? `<div class="ovmore"><button class="btn sm" type="button" data-act="ov-more">${ui.ovAll ? 'Show fewer' : `Show ${shown.length - LIMIT} more`}</button></div>` : '';
       const allClear = `<div class="empty ok">${ico('ok', '')}<b>You are all caught up</b>No sign-ups, submissions, brand answers or messages are waiting for you.</div>`;
       const qCard = `<section class="card" id="ov-queue" style="order:1"><header><div><h3>Needs your attention</h3><p>${queue.length ? 'Most urgent first' : 'Nothing is waiting'}</p></div>${queue.length ? `<span class="ch ${urgent ? 'r' : 'b'}">${queue.length} open</span>` : ''}</header>${chips ? `<div class="ovtools">${chips}</div>` : ''}${rows ? rows + more : allClear}</section>`;
 
@@ -293,7 +293,7 @@
         if (x.state === 'approved') return 'ready';
         return x.review && x.review.startedAt ? 'doing' : 'todo';
       };
-      const PS = [['todo', 'Not started', '#B9B4AA', 'reviews'], ['doing', 'In internal review', '#5B8FC9', 'reviews'], ['ready', 'Approved, not sent to brand', '#8E7CC3', 'reviews'], ['wait', 'Awaiting brand', '#D9A63A', 'approvals'], ['late', 'Brand overdue', '#C23A27', 'approvals'], ['chg', 'Changes requested', '#E08A3C', 'approvals'], ['ok', 'Brand approved', '#2E9E68', 'approvals']];
+      const PS = [['todo', 'Not started', '#B9B4AA', 'reviews'], ['doing', 'In internal review', '#5B8FC9', 'reviews'], ['ready', 'Approved, not sent to brand', '#8E7CC3', 'reviews'], ['wait', 'Awaiting brand', '#D9A63A', 'approvals'], ['late', 'Brand overdue', 'var(--red)', 'approvals'], ['chg', 'Changes requested', '#E08A3C', 'approvals'], ['ok', 'Brand approved', '#2E9E68', 'approvals']];
       const sc = {};
       rvItems().forEach(({ s }) => { const k = stage(s); sc[k] = (sc[k] || 0) + 1; });
       const totalSub = Object.values(sc).reduce((a, b) => a + b, 0);
@@ -306,7 +306,7 @@
       const total = t.length;
       const st = (n, l, c, col) => `<div class="stage"><div class="l"><span><i>${n}</i>${l}</span><b>${c}</b></div><div class="tr"><i style="width:${total ? Math.round(c / total * 100) : 0}%;background:${col}"></i></div></div>`;
       const talentCard = card('Ambassador pipeline', 'From sign-up to an approved ambassador',
-        `<div class="pad">${st(1, 'Ambassador accounts', total, '#141414')}${st(2, 'Waiting for review', D.pending.length, '#D9A63A')}${st(3, 'Approved', approved.length, '#2E9E68')}${st(4, 'Linked to a profile', linkedApproved.length, '#5B8FC9')}${declined.length ? st(5, 'Declined', declined.length, '#C9705A') : ''}</div>`,
+        `<div class="pad">${st(1, 'Ambassador accounts', total, 'var(--ink)')}${st(2, 'Waiting for review', D.pending.length, '#D9A63A')}${st(3, 'Approved', approved.length, '#2E9E68')}${st(4, 'Linked to a profile', linkedApproved.length, '#5B8FC9')}${declined.length ? st(5, 'Declined', declined.length, '#C9705A') : ''}</div>`,
         D.pending.length ? lnk('creators', 'Review') : '');
       const ord = (html, n) => html.replace('<section class="card"', `<section class="card" style="order:${n}"`);
 
@@ -677,7 +677,7 @@
     // where the content got to
     const n1 = pieces.length, n2 = pieces.filter(({ s }) => s.client || s.state === 'approved').length, n3 = pieces.filter(({ s }) => s.client).length, n4 = pieces.filter(({ s }) => s.client && s.client.status === 'approved').length;
     const step = (i, l, n, prev, col) => `<div class="stage"><div class="l"><span><i>${i}</i>${l}</span><b>${n}${prev ? ` <small class="muted">${pct(n, prev)} of the step before</small>` : ''}</b></div><div class="tr"><i style="width:${n1 ? Math.round(n / n1 * 100) : 0}%;background:${col}"></i></div></div>`;
-    const funnel = n1 ? `<div class="pad">${step(1, 'Submitted', n1, 0, '#141414')}${step(2, 'Passed internal review', n2, n1, '#8E7CC3')}${step(3, 'Sent to the brand', n3, n2, '#D9A63A')}${step(4, 'Approved by the brand', n4, n3, '#2E9E68')}</div>` : empty('Nothing sent in this period', 'Pick a longer period to see more.', 'rv');
+    const funnel = n1 ? `<div class="pad">${step(1, 'Submitted', n1, 0, 'var(--ink)')}${step(2, 'Passed internal review', n2, n1, '#8E7CC3')}${step(3, 'Sent to the brand', n3, n2, '#D9A63A')}${step(4, 'Approved by the brand', n4, n3, '#2E9E68')}</div>` : empty('Nothing sent in this period', 'Pick a longer period to see more.', 'rv');
     h += `<div class="cols">${card('Activity by week', 'Last 8 weeks', chart)}${card('Content funnel', `Pieces sent in ${rangeName}`, funnel)}</div>`;
 
     // campaign by campaign
