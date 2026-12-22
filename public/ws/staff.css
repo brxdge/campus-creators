@@ -293,11 +293,16 @@ td .acts{display:flex;gap:8px;justify-content:flex-end}
 .rvold summary{cursor:pointer;color:var(--mute);font-weight:600;padding:6px 0}
 .rvold .rv{margin-top:8px}
 .lb2{font-size:13px;font-weight:600;color:var(--mute);margin:16px 0 8px}
-.openrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 14px;margin-bottom:12px;border-radius:12px;background:var(--tint-b);border:1px solid var(--br-b)}
-.openrow>svg{width:20px;height:20px;color:var(--b);flex:none}
-.openrow span{flex:1 1 200px}
-.openrow b{display:block;font-size:15px;color:var(--b)}
-.openrow small{display:block;font-size:13px;color:var(--mute)}
+/* who can take part in a campaign: one of three */
+.axs{display:grid;gap:8px}
+.fl label.axo,.axo{display:flex;gap:12px;align-items:flex-start;justify-content:flex-start;margin:0;padding:12px 14px;border:1px solid var(--bd);border-radius:14px;background:var(--card);cursor:pointer}
+.axo:hover{border-color:var(--bh)}
+.axo input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--cta);flex:none}
+.axo:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.axo:has(input:focus-visible){outline:2px solid var(--b);outline-offset:2px}
+.axo b{display:block;font-size:15px;font-weight:600;color:var(--ink)}
+.axo small{display:block;margin-top:2px;font-size:13px;font-weight:400;line-height:1.4;color:var(--mute)}
+.crow>.acts{display:flex;gap:8px;flex:none}
 .rvm.b{color:var(--b)}
 /* a creator who asked for a media kit (creator drawer) */
 .kitask{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin:0 0 12px;border-radius:12px;background:var(--tint-a);border:1px solid var(--br-a)}
@@ -812,3 +817,7 @@ html.dark-mode select,html.dark-mode input,html.dark-mode textarea{color-scheme:
 #bxIntro .bx-msg{font-family:var(--body)}
 #bxIntro .bx-msg a{color:#fff}
 @media(prefers-reduced-motion:reduce){#bxIntro .bx-word>i{transform:none}}
+
+/* Safari draws its own small select and ignores the height unless told not to */
+.fl select,.rvtools select,.csort{-webkit-appearance:none;appearance:none;padding-right:38px;background-repeat:no-repeat;background-position:right 13px center;background-size:14px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2366635B' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+html.dark-mode .fl select,html.dark-mode .rvtools select,html.dark-mode .csort{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A5A4A0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}

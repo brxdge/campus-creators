@@ -136,8 +136,8 @@ module.exports = function registerPortal(app, { db, vault, requireAuth, sendEmai
   const talentRefs = (a) => new Set(['a:' + a.id, ...(a.talent_id ? ['r:' + a.talent_id] : [])]);
 
   // Workspace campaigns for a talent login: the ones staff put them on
-  // (mine), and the live ones open to every creator that they could join
-  // (open, approved accounts only). Only what a creator needs: the brief,
+  // (mine), and the live ones they could join, ask to join or have asked to
+  // join (open, approved accounts only). Only what a creator needs: the brief,
   // checklist, deadline and their own counts, never other creators' names.
   function talentWork(a) {
     const refs = talentRefs(a);
@@ -146,11 +146,14 @@ module.exports = function registerPortal(app, { db, vault, requireAuth, sendEmai
       if (c.status === 'draft') return; // creators only see a campaign once the team makes it live
       const creators = jsonList(c.creators);
       const me = creators.find((x) => refs.has(String(x.ref)));
-      if (!me && !(c.openToAll && LIVE_CAMPAIGN.includes(c.status) && a.status === 'approved')) return;
+      const asked = me ? null : jsonList(c.joinRequests).find((r) => r.accountId === a.id);
+      // a request still waiting keeps the campaign in view even if staff made it invite-only since
+      const visible = c.access !== 'invite' || (asked && asked.state === 'pending');
+      if (!me && !(visible && LIVE_CAMPAIGN.includes(c.status) && a.status === 'approved')) return;
       const item = {
         id: c.id, name: c.name, brandName: c.brandName, brandLogo: campaignLogo(c), deadline: c.deadline, status: c.status,
         platforms: jsonList(c.platforms), brief: c.brief, requirements: jsonList(c.requirements),
-        deliverables: c.deliverables, creatorCount: creators.length, openToAll: !!c.openToAll,
+        deliverables: c.deliverables, creatorCount: creators.length,
       };
       if (me) {
         const subs = jsonList(c.submissions).filter((x) => x.ref === me.ref).map((x) => {
@@ -167,10 +170,14 @@ module.exports = function registerPortal(app, { db, vault, requireAuth, sendEmai
         mine.push({
           ...item, submitted: me.submitted || 0, approved: me.approved || 0,
           submissions: subs,
-          joinedAt: me.joinedAt || null, addedAt: me.addedAt || null, progressAt: me.progressAt || null,
+          joinedAt: me.joinedAt || null, requestedAt: me.requestedAt || null, addedAt: me.addedAt || null, progressAt: me.progressAt || null,
         });
       }
-      else open.push(item);
+      else {
+        // opened to everyone while their request waited: they can simply join now
+        const moot = asked && asked.state === 'pending' && c.access === 'open';
+        open.push({ ...item, access: c.access, request: asked && !moot ? { state: asked.state, at: asked.at } : null });
+      }
     });
     return { mine, open };
   }
@@ -367,24 +374,77 @@ module.exports = function registerPortal(app, { db, vault, requireAuth, sendEmai
     res.json(talentPublic(q.talentById.get(req.account.id)));
   });
 
-  // A creator joins a campaign that's open to all. Only approved accounts,
-  // only while it's live. They're added like staff would add them (by
-  // roster profile once linked, else by login), and the team gets an email.
+  // A creator joins a campaign that's open to all, or asks to join one that
+  // takes requests: then nothing happens until staff approve them. Only
+  // approved accounts, only while it's live. The team gets an email.
+  // They're added like staff would add them: by roster profile once linked,
+  // else by login.
+  const asCreator = (a) => {
+    const ros = a.talent_id ? roster.get(a.talent_id) : null;
+    return { ref: ros ? 'r:' + ros.id : 'a:' + a.id, name: ros ? ros.name : a.name, submitted: 0, approved: 0, joinedAt: nowIso() };
+  };
+  const campaignJoin = db.prepare(`SELECT id, name, brandName, status, access, creators, joinRequests FROM workspace_campaigns WHERE id = ?`);
+  const saveJoin = (id, creators, requests) => db.prepare(`UPDATE workspace_campaigns SET creators = ?, joinRequests = ?, updatedAt = ? WHERE id = ?`)
+    .run(JSON.stringify(creators), JSON.stringify(requests), nowIso(), id);
+
   app.post('/api/talent/campaigns/:id/join', requirePortal('talent'), (req, res) => {
     if (limited(req, 'join', 30, 15 * 60 * 1000)) return res.status(429).json({ error: 'Too many tries in a row. Try again in a few minutes.' });
     const a = req.account;
     if (a.status !== 'approved') return res.status(403).json({ error: 'You can join campaigns once your account is approved.' });
-    const c = db.prepare(`SELECT id, name, brandName, status, openToAll, creators FROM workspace_campaigns WHERE id = ?`).get(Number(req.params.id));
-    if (!c || !c.openToAll || !LIVE_CAMPAIGN.includes(c.status)) return res.status(404).json({ error: 'This campaign isn\'t open to join anymore.' });
-    const creators = jsonList(c.creators);
+    const c = campaignJoin.get(Number(req.params.id));
+    if (!c || c.access === 'invite' || !LIVE_CAMPAIGN.includes(c.status)) return res.status(404).json({ error: 'This campaign isn\'t open to join anymore.' });
+    const creators = jsonList(c.creators), requests = jsonList(c.joinRequests);
     const refs = talentRefs(a);
+    const asked = requests.find((r) => r.accountId === a.id);
+    if (asked && asked.state === 'declined') return res.status(403).json({ error: 'The team has already answered your request for this campaign.' });
+    const staffUrl = `${req.protocol}://${req.get('host')}/staff#campaigns`;
     if (!creators.some((x) => refs.has(String(x.ref)))) {
-      const ros = a.talent_id ? roster.get(a.talent_id) : null;
-      creators.push({ ref: ros ? 'r:' + ros.id : 'a:' + a.id, name: ros ? ros.name : a.name, submitted: 0, approved: 0, joinedAt: nowIso() });
-      db.prepare(`UPDATE workspace_campaigns SET creators = ?, updatedAt = ? WHERE id = ?`).run(JSON.stringify(creators), nowIso(), c.id);
-      notifyStaff(`${a.name} joined ${c.name}`, `${a.name} (${a.email}) joined the ${c.name} campaign for ${c.brandName}. It's open to all creators.\n\nSee who's on it in the Campaign Workspace under Campaigns: ${req.protocol}://${req.get('host')}/staff`);
+      if (c.access === 'open') {
+        creators.push(asCreator(a));
+        saveJoin(c.id, creators, requests.filter((r) => r !== asked));
+        notifyStaff(`${a.name} joined ${c.name}`, `${a.name} (${a.email}) joined the ${c.name} campaign for ${c.brandName}. It's open to all creators.\n\nSee who's on it in the Campaign Workspace under Campaigns: ${staffUrl}`);
+      } else if (!asked) {
+        requests.push({ accountId: a.id, name: a.name, at: nowIso(), state: 'pending' });
+        saveJoin(c.id, creators, requests);
+        notifyStaff(`${a.name} asked to join ${c.name}`, `${a.name} (${a.email}) asked to join the ${c.name} campaign for ${c.brandName}. They are not on it until you approve them.\n\nAnswer in the Campaign Workspace under Campaigns: ${staffUrl}`);
+      }
     }
     res.json(talentPublic(q.talentById.get(a.id)));
+  });
+
+  // They change their mind before the team has answered.
+  app.delete('/api/talent/campaigns/:id/join', requirePortal('talent'), (req, res) => {
+    const c = campaignJoin.get(Number(req.params.id));
+    if (c) saveJoin(c.id, jsonList(c.creators), jsonList(c.joinRequests).filter((r) => !(r.accountId === req.account.id && r.state === 'pending')));
+    res.json(talentPublic(req.account));
+  });
+
+  // Staff answer a request. Body: { approve: true | false }. One they turned
+  // down can still be approved later.
+  app.post('/api/staff/campaigns/:id/requests/:accountId', requireAuth, (req, res) => {
+    const c = campaignJoin.get(Number(req.params.id));
+    if (!c) return res.status(404).json({ error: 'That campaign no longer exists.' });
+    const creators = jsonList(c.creators), requests = jsonList(c.joinRequests);
+    const r = requests.find((x) => x.accountId === Number(req.params.accountId));
+    if (!r) return res.status(404).json({ error: 'That request is gone. They may have cancelled it.' });
+    if (!(req.body || {}).approve) {
+      Object.assign(r, { state: 'declined', decidedAt: nowIso(), by: req.session.username || '' });
+      saveJoin(c.id, creators, requests);
+      return res.json({ ok: true });
+    }
+    const a = q.talentById.get(r.accountId);
+    if (!a || a.status !== 'approved') return res.status(400).json({ error: 'Their ambassador account isn\'t approved anymore.' });
+    const refs = talentRefs(a);
+    if (!creators.some((x) => refs.has(String(x.ref)))) creators.push({ ...asCreator(a), requestedAt: r.at });
+    saveJoin(c.id, creators, requests.filter((x) => x !== r));
+    if (sendEmail) {
+      sendEmail({
+        to: a.email,
+        subject: `You're on the ${c.name} campaign`,
+        text: `Hi ${a.name},\n\nThe Campus Creators team approved your request to join ${c.name} for ${c.brandName}. Read the brief and send your content here: ${req.protocol}://${req.get('host')}/account#campaign/${c.id}\n\nThe Campus Creators team`,
+      }).catch((e) => console.error('join approval email failed:', e.message));
+    }
+    res.json({ ok: true });
   });
 
   // A creator without a profile asks the team to make one. The team gets

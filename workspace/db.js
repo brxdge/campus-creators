@@ -78,7 +78,7 @@ function open(dataDir) {
       expiresAt   INTEGER NOT NULL
     );
 
-    -- creators: [{ ref: 'r:<roster id>' | 'a:<account id>', name, submitted, approved, addedAt, joinedAt, progressAt, folderId }]
+    -- creators: [{ ref: 'r:<roster id>' | 'a:<account id>', name, submitted, approved, addedAt, joinedAt, requestedAt, progressAt, folderId }]
     -- submissions: [{ id, ref, by, name, size, mime, fileId, fileKey, link, kind, at, state, note, review, client, thread, ... }]
     CREATE TABLE IF NOT EXISTS workspace_campaigns (
       id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,6 +122,15 @@ function open(dataDir) {
   // added later: the password staff last sent this brand, encrypted (vault.js); '' when there is none to show
   if (!db.prepare('PRAGMA table_info(brand_accounts)').all().some((c) => c.name === 'sentPassword')) {
     db.exec(`ALTER TABLE brand_accounts ADD COLUMN sentPassword TEXT NOT NULL DEFAULT ''`);
+  }
+  // added later: who can take part in a campaign ('invite' | 'open' | 'request'), which replaced openToAll,
+  // and who asked: [{ accountId, name, at, state: 'pending' | 'declined', decidedAt, by }] (approved ones move to creators)
+  if (!db.prepare('PRAGMA table_info(workspace_campaigns)').all().some((c) => c.name === 'access')) {
+    db.exec(`
+      ALTER TABLE workspace_campaigns ADD COLUMN joinRequests TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE workspace_campaigns ADD COLUMN access TEXT NOT NULL DEFAULT 'invite';
+      UPDATE workspace_campaigns SET access = 'open' WHERE openToAll = 1;
+    `);
   }
   // brxdge-style helper: db.transaction(fn) returns a function that runs fn inside BEGIN/COMMIT
   db.transaction = (fn) => (...args) => {

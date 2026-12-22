@@ -139,6 +139,8 @@
     D.toReview = D.campaigns.flatMap((c) => (c.submissions || []).filter((x) => x.state === 'submitted').map((x) => ({ c, s: x })));
     // sent to a brand and not finished: waiting on them, or their changes not yet forwarded
     D.clientTodo = D.campaigns.flatMap((c) => (c.submissions || []).filter((x) => x.client && x.state !== 'replaced' && (x.client.status === 'awaiting' || (x.client.status === 'changes' && !x.client.forwardedAt))));
+    // creators who asked to join a live campaign and have no answer yet
+    D.joinAsks = D.campaigns.filter((c) => LIVE.includes(c.status)).flatMap((c) => joinAsks(c).map((r) => ({ c, r })));
     D.kitAsks = D.talents.filter((a) => a.mediaKitRequestedAt && !(a.talent_id && rosterById.has(a.talent_id)));
   }
   const reach = (r) => (r ? r.socials.reduce((n, s) => n + (s.count || 0), 0) : 0);
@@ -229,6 +231,8 @@
       const c = byKey('a' + a.id);
       put({ k: 'people', sev: 1, t: ts(a.createdAt), ic: 'cr', tone: 'a', title: `<span class="hi">${esc(a.name)}</span> signed up`, sub: esc(cSub(c)), attrs: `data-open="${c.key}"`, acts: `<div class="acts"><button class="btn sm" type="button" data-act="decline" data-id="${a.id}">Decline</button><button class="btn ok sm" type="button" data-act="approve" data-id="${a.id}">Approve</button></div>` });
     });
+    // creators asking to join a campaign, answered right from here
+    D.joinAsks.forEach(({ c, r }) => put({ k: 'people', sev: 1, t: ts(r.at), ic: 'cr', tone: 'a', title: `<span class="hi">${esc(asker(r).name)}</span> asked to join ${esc(c.name)}`, sub: esc(asker(r).sub || c.brandName), attrs: `data-camp="${c.id}"`, acts: `<div class="acts">${askBtns(c, r)}</div>` }));
     D.kitAsks.forEach((a) => put({ k: 'people', sev: 1, t: ts(a.mediaKitRequestedAt), ic: 'mk', tone: 'b', title: `<span class="hi">${esc(a.name)}</span> asked for a profile`, sub: 'Create their page on the roster', attrs: `data-open="a${a.id}"` }));
     // unread contact-form messages
     const fresh = D.messages.filter((m) => ts(m.receivedAt) > seenAt());
@@ -314,7 +318,7 @@
       const risk = (c) => { const n = daysLeft(c.deadline); return n === null ? 9999 : n; };
       const health = live.slice().sort((a, b) => risk(a) - risk(b) || a.name.localeCompare(b.name)).slice(0, 6).map((c) => {
         const [due, late] = dueText(c), tt = cTot(c);
-        const flags = `${subMark(c)}${reviewMark(c)}`;
+        const flags = `${askMark(c)}${subMark(c)}${reviewMark(c)}`;
         return `<div class="row" data-camp="${c.id}" role="button" tabindex="0">${blogo(c.brandName)}<div class="info"><b>${esc(c.name)}</b><small>${esc(c.brandName)}${c.deadline ? ` · ${esc(fmtDay(c.deadline, false))} · <span class="${late}">${due}</span>` : ''}</small>${flags ? `<div class="flags">${flags}</div>` : ''}</div><div class="hl">${pbar(tt.a, c.deliverables, 'g', 'Approved')}</div>${cchip(c.status)}</div>`;
       }).join('');
       const liveCard = card('Live campaigns', 'Soonest deadline first, with progress', health || empty(D.campaigns.length ? 'No live campaigns' : 'No campaigns yet', D.campaigns.length ? 'Campaigns set to Active, In review or Wrapping up show here.' : 'Start one with Add campaign.', 'cp'), D.campaigns.length ? lnk('campaigns') : '');
@@ -516,7 +520,7 @@
     const groups = [
       ['', [['overview', 'Overview', 'ov']]],
       ['Campaigns', [
-        ['campaigns', 'Campaigns', 'cp', D.campaigns.filter((c) => LIVE.includes(c.status)).length],
+        ['campaigns', 'Campaigns', 'cp', D.joinAsks.length || D.campaigns.filter((c) => LIVE.includes(c.status)).length, D.joinAsks.length > 0],
         ['content', 'Content', 'pl', rvItems().filter(({ s }) => !s.archivedAt).length],
         ['reviews', 'Internal reviews', 'rv', D.toReview.length, true],
         ['approvals', 'Client approvals', 'ca', D.clientTodo.length, true],
@@ -726,9 +730,10 @@
     const seen = seenAt();
     const newMsgs = D.messages.filter((m) => ts(m.receivedAt) > seen);
     const asks = changesAsked();
-    $('#bdot').hidden = !(D.pending.length || newMsgs.length || asks.length || D.toReview.length || D.kitAsks.length);
+    $('#bdot').hidden = !(D.pending.length || newMsgs.length || asks.length || D.toReview.length || D.joinAsks.length || D.kitAsks.length);
     const items = [
       ...D.toReview.map(({ c, s: x }) => ({ t: x.at, html: `<button type="button" class="it new" data-camp="${c.id}"><b>${esc(crInfo({ ref: x.ref, name: x.by }).name)}</b> sent ${x.replaces ? 'a new version' : 'content'} for ${esc(c.name)}<small>${esc(ago(x.at))} · waiting for review</small></button>` })),
+      ...D.joinAsks.map(({ c, r }) => ({ t: r.at, html: `<button type="button" class="it new" data-camp="${c.id}"><b>${esc(asker(r).name)}</b> asked to join ${esc(c.name)}<small>${esc(ago(r.at))}</small></button>` })),
       ...D.kitAsks.map((a) => ({ t: a.mediaKitRequestedAt, html: `<button type="button" class="it new" data-open="a${a.id}"><b>${esc(a.name)}</b> asked for a profile<small>${esc(ago(a.mediaKitRequestedAt))}</small></button>` })),
       ...asks.map(({ c, r }) => ({ t: r.at, html: `<button type="button" class="it new" data-camp="${c.id}"><b>${esc(r.by)}</b> asked for changes on ${esc(c.name)}<small>${esc(ago(r.at))}</small></button>` })),
       ...D.pending.map((a) => ({ t: a.createdAt, html: `<button type="button" class="it new" data-open="a${a.id}"><b>${esc(a.name)}</b> is waiting for review<small>Signed up ${esc(ago(a.createdAt))}</small></button>` })),
@@ -1073,6 +1078,18 @@
     const n = (c.submissions || []).filter((x) => x.state === 'submitted').length;
     return n ? `<span class="rvm b">${plural(n, 'submission')} to review</span>` : '';
   }
+  // who can take part: staff pick them, anyone can join, or they ask and staff approve each one
+  const ACCESS = {
+    invite: ['Only creators you pick', 'Nobody else sees it. You add each one.'],
+    open: ['Open to all', 'Every approved ambassador sees it and can join right away.'],
+    request: ['By request', 'Every approved ambassador sees it and can ask to join. Nobody is on it until you approve them.'],
+  };
+  const accessPick = (cur, id = '') => `<div class="axs" role="radiogroup" aria-label="Who can take part">${Object.keys(ACCESS).map((k) => `<label class="axo"><input type="radio" name="access" value="${k}" ${k === cur ? 'checked' : ''} ${id ? `data-access="${id}"` : ''}><span><b>${ACCESS[k][0]}</b><small>${ACCESS[k][1]}</small></span></label>`).join('')}</div>`;
+  const joinAsks = (c, state = 'pending') => (c.joinRequests || []).filter((r) => r.state === state);
+  const asker = (r) => crInfo({ ref: 'a:' + r.accountId, name: r.name });
+  const askBtns = (c, r) => `${r.state === 'declined' ? '' : `<button class="btn sm" type="button" data-act="join-no" data-id="${c.id}" data-a="${r.accountId}">Decline</button>`}<button class="btn ok sm" type="button" data-act="join-ok" data-id="${c.id}" data-a="${r.accountId}">Approve</button>`;
+  const askRow = (c, r) => { const i = asker(r); return `<div class="crow">${av(i.name, i.photo)}<div class="info">${i.key ? `<button type="button" class="nm" data-open="${i.key}">${esc(i.name)}</button>` : `<b>${esc(i.name)}</b>`}<small>${esc([i.sub, r.state === 'declined' ? `declined ${ago(r.decidedAt)}` : `asked ${ago(r.at)}`].filter(Boolean).join(' · '))}</small></div><div class="acts">${askBtns(c, r)}</div></div>`; };
+  const askMark = (c) => { const n = LIVE.includes(c.status) ? joinAsks(c).length : 0; return n ? `<span class="rvm a">${n} asked to join</span>` : ''; };
   function reviewMark(c) {
     const r = lastReview(c);
     if (r && r.state === 'approved') return `<span class="rvm g">${ico('ok')}Brand approved</span>`;
@@ -1144,11 +1161,11 @@
     return `<tr class="click" data-camp="${c.id}" tabindex="0">
       <td class="lead"><b class="cn">${esc(c.name)}</b><small class="muted"><span class="cbr">${esc(c.brandName)} · </span>${esc(c.platforms.join(' · ') || 'No platforms yet')}</small></td>
       <td data-l="Brand"><span class="who">${blogo(c.brandName)}<span>${esc(c.brandName)}</span></span></td>
-      <td data-l="Creators">${c.creators.length}${c.openToAll ? '<small class="muted">Open to all</small>' : ''}</td>
+      <td data-l="Creators">${c.creators.length}${c.access === 'invite' ? '' : `<small class="muted">${ACCESS[c.access][0]}</small>`}</td>
       <td data-l="Submissions">${pbar(t.s, y, '')}</td>
       <td data-l="Approvals">${pbar(t.a, y, 'g')}</td>
       <td data-l="Deadline">${c.deadline ? `<b class="dd">${esc(fmtDay(c.deadline))}</b><small class="${late}">${due}</small>` : '<span class="muted">—</span>'}</td>
-      <td data-l="Status">${cchip(c.status)}${reviewMark(c)}${subMark(c)}</td>
+      <td data-l="Status">${cchip(c.status)}${askMark(c)}${reviewMark(c)}${subMark(c)}</td>
       <td class="lead"><div class="acts"><button class="more" type="button" data-act="camp-menu" data-id="${c.id}" aria-label="More for ${esc(c.name)}" aria-haspopup="menu" aria-expanded="false">${ico('mo')}</button></div></td>
     </tr>`;
   }
@@ -1159,9 +1176,9 @@
     return `<article class="cc click" data-camp="${c.id}" tabindex="0" role="button" aria-label="Open ${esc(c.name)}">
       <div class="tp">${cchip(c.status)}<small class="${late || 'muted'}" style="font-size:13px">${c.deadline ? `${esc(fmtDay(c.deadline, false))} · ${due}` : due}</small></div>
       <div class="who">${blogo(c.brandName, '')}<div><h3>${esc(c.name)}</h3><small>${esc([c.brandName, c.platforms.join(', ')].filter(Boolean).join(' · '))}</small></div></div>
-      ${reviewMark(c)}${subMark(c)}
+      ${askMark(c)}${reviewMark(c)}${subMark(c)}
       <div class="pbs">${pbar(t.s, y, '', 'Submitted')}${pbar(t.a, y, 'g', 'Approved')}</div>
-      <div class="nums"><div><b>${c.creators.length}</b>${c.openToAll ? 'Open to all' : 'Creators'}</div><div><b>${y || '—'}</b>Deliverables</div><div><b>${esc(c.owner || '—')}</b>Owner</div></div>
+      <div class="nums"><div><b>${c.creators.length}</b>${c.access === 'invite' ? 'Creators' : ACCESS[c.access][0]}</div><div><b>${y || '—'}</b>Deliverables</div><div><b>${esc(c.owner || '—')}</b>Owner</div></div>
       ${cast ? `<div class="cast">${cast}${c.creators.length > 6 ? `<small>+${c.creators.length - 6} more</small>` : ''}</div>` : ''}
     </article>`;
   }
@@ -1231,6 +1248,8 @@
        </div>`;
     showDrawer(drawerHtml(esc(c.name), `${esc(c.brandName)}${c.approver ? ` · Approver: ${esc(c.approver)}` : ''}`,
       `<div class="dsec"><h4>Status</h4><div class="seg" role="group" aria-label="Status">${Object.keys(CST).map((s) => `<button type="button" class="${c.status === s ? 'on' : ''}" data-act="camp-status" data-id="${c.id}" data-s="${s}" aria-pressed="${c.status === s}">${CST[s][0]}</button>`).join('')}</div></div>
+       ${joinAsks(c).length ? `<div class="dsec" id="asksSec"><h4>Asked to join <span class="cnt">${joinAsks(c).length}</span></h4><div class="crs">${joinAsks(c).map((r) => askRow(c, r)).join('')}</div></div>` : ''}
+       <div class="dsec"><h4>Who can take part</h4>${accessPick(c.access, c.id)}${c.access === 'invite' || LIVE.includes(c.status) ? '' : `<p class="note">${c.status === 'draft' ? 'It’s a draft, so ambassadors don’t see it yet.' : 'It’s finished, so no one new can join.'}</p>`}</div>
        <div class="dsec"><div class="pgrid">${pbar(t.s, y, '', 'Submitted')}${pbar(t.a, y, 'g', 'Approved')}</div>${y ? '' : '<p class="note">Set the total deliverables in Edit details to see progress.</p>'}</div>
        ${review}
        <div class="dsec"><h4>Details</h4><dl class="facts">
@@ -1245,9 +1264,9 @@
        <div class="dsec"><h4>Brief</h4>${c.brief ? `<p class="brief">${esc(c.brief)}</p>` : '<p class="muted" style="font-size:14px">No brief yet. Add one with Edit details.</p>'}</div>
        <div class="dsec"><h4>Review checklist</h4>${c.requirements.length ? `<ul class="check">${c.requirements.map((r) => `<li>${ico('ok')}<span>${esc(r)}</span></li>`).join('')}</ul>` : '<p class="muted" style="font-size:14px">No checklist yet. Add one with Edit details.</p>'}</div>
        <div class="dsec"><h4>Creators <span class="cnt">${c.creators.length}</span></h4>
-        ${c.openToAll ? `<div class="openrow">${ico('cr')}<span><b>Open to all creators</b><small>${c.status === 'draft' ? 'Approved creators see it and can join once it’s out of Draft.' : c.status === 'completed' ? 'It’s finished, so no one new can join.' : 'Every approved creator sees it in their account and can join.'}</small></span><button class="btn sm" type="button" data-act="camp-openall" data-id="${c.id}" data-v="0">Make invite-only</button></div>` : ''}
-        ${crs ? `<div class="crs">${crs}</div>` : `<p class="muted" style="font-size:14px">${c.openToAll ? 'No one has joined yet.' : 'No one is on this campaign yet.'}</p>`}
-        ${assignItems.length || !c.openToAll ? `<div class="fl assign"><label for="assignQ">Add a creator</label><input id="assignQ" type="search" data-id="${c.id}" placeholder="Search by name: roster, logins and past brand reports" autocomplete="off"><div class="assign-res" id="assignRes" hidden></div>${c.openToAll ? '' : `<button class="lnk" type="button" data-act="camp-openall" data-id="${c.id}" data-v="1">Or open it to all creators ${ico('ar')}</button>`}</div>` : ''}
+        ${crs ? `<div class="crs">${crs}</div>` : `<p class="muted" style="font-size:14px">${c.access === 'open' ? 'No one has joined yet.' : 'No one is on this campaign yet.'}</p>`}
+        ${assignItems.length ? `<div class="fl assign"><label for="assignQ">Add a creator</label><input id="assignQ" type="search" data-id="${c.id}" placeholder="Search by name: roster, logins and past brand reports" autocomplete="off"><div class="assign-res" id="assignRes" hidden></div></div>` : ''}
+        ${joinAsks(c, 'declined').length ? `<details class="rvold"><summary>Declined requests (${joinAsks(c, 'declined').length})</summary><div class="crs">${joinAsks(c, 'declined').map((r) => askRow(c, r)).join('')}</div></details>` : ''}
        </div>
        ${subsSec}
        <div class="dsec"><h4>Brand report</h4>${rep
@@ -1284,15 +1303,17 @@
         ${fl('brief', 'Campaign brief', `<textarea id="brief" name="brief" rows="5" placeholder="What should creators make, and what’s the feeling?">${esc(c ? c.brief : '')}</textarea>`, ' <small>optional</small>')}
         ${fl('requirements', 'Content requirements', `<textarea id="requirements" name="requirements" rows="5">${esc(c ? c.requirements.join('\n') : DEFAULT_REQS)}</textarea><div class="hint">One per line. This becomes the review checklist.</div>`)}
       </div>
-      ${c ? '' : '<div data-step="3" hidden><div class="sum" id="campSum"></div></div>'}
+      ${c ? '' : `<div class="form" data-step="3" hidden><div class="fl"><span class="lb">Who can take part?</span>${accessPick('invite')}<div class="hint">You can change this any time.</div></div><div class="sum" id="campSum"></div></div>`}
      </form>`;
-    showDrawer(drawerHtml(c ? 'Edit campaign' : 'New campaign', c ? esc(c.brandName) : 'It starts as a draft. You add creators next.', html,
+    showDrawer(drawerHtml(c ? 'Edit campaign' : 'New campaign', c ? esc(c.brandName) : 'It starts as a draft, so ambassadors don’t see it yet.', html,
       c ? `<button class="btn" type="button" data-act="camp-open" data-id="${c.id}">Cancel</button><button class="btn dk" type="submit" form="campForm">Save</button>` : stepFoot('campForm', 1)), true);
     if (!c) goStep(1, false);
   }
   function campBody(form) {
     const v = (n) => form.elements[n].value.trim();
+    const access = form.querySelector('input[name=access]:checked'); // asked when adding; later it's changed in the drawer
     return {
+      ...(access ? { access: access.value } : {}),
       name: v('name'), brandName: v('brandName'), approver: v('approver'), deadline: v('deadline'),
       deliverables: v('deliverables') === '' ? 0 : Number(v('deliverables')), owner: v('owner'),
       platforms: [...form.querySelectorAll('input[name=platforms]:checked')].map((x) => x.value),
@@ -1318,7 +1339,7 @@
       <p>Client approver: <b>${esc(b.approver || 'not set')}</b> · Owner: <b>${esc(b.owner || 'nobody yet')}</b></p>
       <p>Platforms: <b>${esc(b.platforms.join(', ') || 'not set')}</b></p>
       <p>Review checklist: <b>${plural(b.requirements.length, 'item')}</b> · Brief: <b>${b.brief ? 'added' : 'not yet'}</b></p>
-      <p class="note">It’s saved as a draft. You can add creators next.</p>`;
+      <p class="note">It’s saved as a draft. Ambassadors see it once you make it live.</p>`;
   }
 
   /* ---- brand report: add one (Reports page, or from a campaign) ----
@@ -1437,7 +1458,7 @@
      The steps are parts of one form that show and hide, so going Back loses
      nothing (not even a picked logo). */
   const STEPS = {
-    campForm: { labels: ['Basics', 'Brief & requirements', 'Review'], done: 'Create campaign', check: { 1: campCheck }, review: campReview },
+    campForm: { labels: ['Basics', 'Brief & requirements', 'Who & review'], done: 'Create campaign', check: { 1: campCheck }, review: campReview },
     reportForm: { labels: ['Basics', 'Creators', 'Review'], done: 'Add report', check: { 1: reportCheck }, review: reportSummary },
   };
   function reportCheck(form) {
@@ -1877,6 +1898,17 @@
     });
   }
 
+  async function answerAsk(t, approve) {
+    const c = campById(t.dataset.id), r = c && (c.joinRequests || []).find((x) => x.accountId === Number(t.dataset.a));
+    if (!r) return;
+    const who = asker(r).name;
+    await busy(t, async () => {
+      try {
+        await api(`/api/staff/campaigns/${c.id}/requests/${r.accountId}`, { method: 'POST', body: { approve } });
+        toast(approve ? `${who} is on ${c.name}` : `${who}’s request declined`);
+      } finally { await refresh(); } // also after an error: they may have cancelled it
+    });
+  }
   const ACT = {
     'review-open'(t) { openDrawer({ type: 'review', id: Number(t.dataset.id), sid: t.dataset.s, tab: 'review', mode: 'internal' }); },
     'client-open'(t) { openDrawer({ type: 'review', id: Number(t.dataset.id), sid: t.dataset.s, tab: 'review', mode: 'client' }); },
@@ -2120,13 +2152,8 @@
         await refresh();
       });
     },
-    async 'camp-openall'(t) {
-      const on = t.dataset.v === '1';
-      await busy(t, async () => {
-        await api(`/api/staff/campaigns/${t.dataset.id}`, { method: 'POST', body: { openToAll: on } });
-        toast(on ? 'Open to all creators' : 'Invite-only now. Creators already on it stay on it.'); await refresh();
-      });
-    },
+    async 'join-ok'(t) { await answerAsk(t, true); },
+    async 'join-no'(t) { await answerAsk(t, false); },
     async 'camp-drive'(t) {
       await busy(t, async () => {
         await api(`/api/staff/campaigns/${t.dataset.id}/drive`, { method: 'POST' });
@@ -2359,15 +2386,21 @@
   document.addEventListener('change', async (e) => {
     const t = e.target;
     if (t.id === 'ctc' || t.id === 'cti' || t.id === 'ctl') { const x = ct(); x[{ ctc: 'camp', cti: 'int', ctl: 'cli' }[t.id]] = t.value; ctPaint(); return; }
+    if (t.dataset.access) {
+      try {
+        await api(`/api/staff/campaigns/${t.dataset.access}`, { method: 'POST', body: { access: t.value } });
+        toast({ invite: 'Only creators you pick now. Everyone already on it stays.', open: 'Open to all approved ambassadors', request: 'Ambassadors can ask to join. You approve each one.' }[t.value]);
+      } catch (err) { toast(err.message, true); }
+      await refresh();
+      const now = $('#dr input[data-access]:checked'); if (now) now.focus(); // the drawer was drawn again
+      return;
+    }
     if (t.id === 'csort') { ui.csort = t.value; $('#clist').innerHTML = campList(); return; }
     if (t.id === 'assignSel' || t.id === 'linkReport' || t.id === 'shareSel') {
       if (!t.value) return;
       t.disabled = true;
       try {
-        if (t.id === 'assignSel' && t.value === 'open') {
-          await api(`/api/staff/campaigns/${t.dataset.id}`, { method: 'POST', body: { openToAll: true } });
-          toast('Open to all creators. Approved creators can join from their account.');
-        } else if (t.id === 'assignSel') {
+        if (t.id === 'assignSel') {
           await api(`/api/staff/campaigns/${t.dataset.id}/creators`, { method: 'POST', body: { refs: [t.value] } });
           toast(`${t.selectedOptions[0].textContent} added to the campaign`);
         } else if (t.id === 'shareSel') {
