@@ -19,7 +19,7 @@
   function paint(dark) {
     root.classList.toggle('dark-mode', dark);
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#0B0B0B' : '#F5F4F1');
+    if (meta) meta.setAttribute('content', dark ? meta.getAttribute('data-dark') || '#0B0B0B' : meta.getAttribute('data-light') || '#F5F4F1');
     var btns = document.querySelectorAll('[data-theme-toggle]');
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
