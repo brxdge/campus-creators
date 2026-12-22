@@ -151,6 +151,10 @@
       if (el.hash === location.hash || (!location.hash && el.dataset.view === '' && el.hash === '#overview')) { e.preventDefault(); pageTop(); }
     });
   }
+  // the logo goes to Overview; already there means no hash change, so take them to its top
+  $('.bar .mark').addEventListener('click', (e) => {
+    if (!location.hash || location.hash === '#overview') { e.preventDefault(); pageTop(); }
+  });
   // close the menu on a click anywhere else
   document.addEventListener('click', (e) => { if (header.close && !e.target.closest('.me')) header.close(false); });
   function setHeaderName(name) {
