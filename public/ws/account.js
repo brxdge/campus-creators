@@ -351,12 +351,14 @@
   }
   function openCamp(c) {
     const [dueText, late] = due(c);
-    return `<article class="tc" id="oc-${c.id}">
+    return `<article class="tc" id="oc-${c.id}" tabindex="-1">
       <div class="cp-top">${logoTag(c)}
         <div class="cp-hd"><h3>${esc(c.name)}</h3><p class="meta">${esc([c.brandName, c.platforms.join(' · ')].filter(Boolean).join(' · '))}</p>${dueText ? `<p class="cp-due ${late}">${esc(dueText)}</p>` : ''}</div>
       </div>
       <details class="cp-more"><summary>Brief and checklist</summary><div class="cp-plan">${campPlan(c)}</div></details>
-      <div class="cp-acts"><button class="btn sm" type="button" data-join="${c.id}">Join this campaign</button></div>
+      ${asking(c) ? `<p class="cp-small">You asked to join on ${esc(fmtDate(c.request.at))}. The Campus Creators team picks who takes part, and their answer shows up here.</p><div class="cp-acts"><button class="btn ghost sm" type="button" data-unjoin="${c.id}">Cancel request</button></div>`
+        : c.request ? '<p class="cp-small">The team went with other ambassadors for this one. Keep an eye out for the next campaign.</p>'
+          : `${c.access === 'request' ? '<p class="cp-small">The Campus Creators team picks who takes part. Send a request and they will answer here.</p>' : ''}<div class="cp-acts"><button class="btn sm" type="button" data-join="${c.id}">${c.access === 'request' ? 'Request to join' : 'Join this campaign'}</button></div>`}
     </article>`;
   }
 
@@ -370,7 +372,8 @@
     work(a).mine.forEach((c) => {
       const nm = `<b>${esc(c.name)}</b>`;
       const subs = c.submissions || [];
-      if (c.joinedAt) ev.push({ at: c.joinedAt, k: 'camp', t: `You joined ${nm}`, s: c.brandName });
+      if (c.requestedAt) ev.push({ at: c.requestedAt, k: 'camp', t: `You asked to join ${nm}`, s: c.brandName }, { at: c.joinedAt, k: 'ok', t: `The team approved your request to join ${nm}`, s: 'You can send your content now.' });
+      else if (c.joinedAt) ev.push({ at: c.joinedAt, k: 'camp', t: `You joined ${nm}`, s: c.brandName });
       else ev.push({ at: c.addedAt, k: 'camp', t: `The team put you on ${nm}`, s: c.brandName });
       // an upload review moves the counts too: show that once, as the review
       if (c.progressAt && !subs.some((s) => s.reviewedAt === c.progressAt)) ev.push({ at: c.progressAt, k: 'prog', t: `Your progress on ${nm} was updated`, s: `${c.submitted} submitted · ${c.approved} approved` });
@@ -382,6 +385,7 @@
         else if (s.state === 'changes' || s.state === 'replaced') ev.push({ at: s.reviewedAt, k: 'chg', t: `The team asked for changes on ${f}`, s: s.note || c.name });
       });
     });
+    work(a).open.filter(asking).forEach((c) => ev.push({ at: c.request.at, k: 'camp', t: `You asked to join <b>${esc(c.name)}</b>`, s: 'Waiting for the team to answer.' }));
     if (a.mediaKitRequestedAt) ev.push({ at: a.mediaKitRequestedAt, k: 'kit', t: 'You asked the team for a profile', s: a.profile ? 'It is live now.' : 'They will let you know when it is live.' });
     if (a.passwordChangedAt) ev.push({ at: a.passwordChangedAt, k: 'lock', t: 'Your password was changed', s: 'Other devices were signed out.' });
     const start = Date.parse(a.createdAt) || 0;
@@ -431,13 +435,17 @@
   const shortDue = (c) => (due(c)[0] || '').split(' · ').pop();
   const SUB_PILL = { submitted: ['waiting', 'In review'], approved: ['approved', 'Approved'], changes: ['changes', 'Changes asked'] };
 
-  // a campaign as a card; mine, or open for anyone to join
+  // a campaign they're not on: join it, ask to join it, or see where their request stands
+  const joinable = (c) => !c.request;
+  const asking = (c) => !!c.request && c.request.state === 'pending';
+  const openPill = (c) => (asking(c) ? ['waiting', 'Request sent'] : c.request ? ['soft', 'Not selected'] : ['waiting', c.access === 'request' ? 'Request to join' : 'Open to join']);
+  // a campaign as a card; mine, or one they're not on yet
   function tCard(c, isOpen) {
     const [dueText, late] = due(c);
     const subs = isOpen ? [] : subsOf(c);
     const fix = subs.filter((s) => s.state === 'changes').length, rev = subs.filter((s) => s.state === 'submitted').length;
-    const st = isOpen ? 'waiting' : fix ? 'changes' : rev ? 'waiting' : c.approved ? 'approved' : 'soft';
-    const pill = isOpen ? 'Open to join' : fix ? `${fix} to fix` : rev ? `${rev} in review` : c.status === 'completed' ? 'Finished' : c.approved ? `${c.approved} approved` : 'Nothing sent yet';
+    const st = isOpen ? openPill(c)[0] : fix ? 'changes' : rev ? 'waiting' : c.approved ? 'approved' : 'soft';
+    const pill = isOpen ? openPill(c)[1] : fix ? `${fix} to fix` : rev ? `${rev} in review` : c.status === 'completed' ? 'Finished' : c.approved ? `${c.approved} approved` : 'Nothing sent yet';
     const meta = [c.platforms.join(' · '), c.deliverables ? plural(c.deliverables, 'deliverable') : ''].filter(Boolean).join(' · ');
     return `<a class="bc ${st}" href="#campaign/${c.id}" data-bc="${c.id}">
       <span class="bc-top">${logoTag(c)}<span class="bc-hd"><b>${esc(c.name)}</b><small>${esc(c.brandName)}</small></span>${isOpen ? '' : `<span class="cp-st ${esc(c.status)}">${esc(TST[c.status] || c.status)}</span>`}</span>
@@ -451,7 +459,7 @@
 
   function overviewView(a) {
     const status = a.status, approved = status === 'approved';
-    const { mine, open } = work(a);
+    const { mine } = work(a), open = work(a).open.filter(joinable);
     const live = mine.filter((c) => LIVE.includes(c.status));
     const fixes = fixesOf(a);
     const tot = totals(mine);
@@ -517,18 +525,19 @@
   // ----- Campaigns: cards with filters; a card opens the campaign -----
   function campFilters(a) {
     const { mine, open } = work(a);
-    const n = { all: mine.length + open.length, live: mine.filter((c) => LIVE.includes(c.status)).length, open: open.length, done: mine.filter((c) => c.status === 'completed').length };
+    const n = { all: mine.length + open.length, live: mine.filter((c) => LIVE.includes(c.status)).length, open: open.filter(joinable).length, asked: open.filter(asking).length, done: mine.filter((c) => c.status === 'completed').length };
     const tabs = [['all', 'All', n.all], ['live', 'Live', n.live]];
     if (n.open) tabs.push(['open', 'Open to join', n.open]);
+    if (n.asked) tabs.push(['asked', 'Requested', n.asked]);
     tabs.push(['done', 'Completed', n.done]);
     return chips('tf', tabs, tFilter);
   }
   function campGrid(a) {
     const { mine, open } = work(a), q = cSearch.trim().toLowerCase();
     const items = [...mine.map((c) => ({ c, o: false })), ...open.map((c) => ({ c, o: true }))]
-      .filter(({ c, o }) => (tFilter === 'all' || (tFilter === 'open' ? o : tFilter === 'live' ? !o && LIVE.includes(c.status) : !o && c.status === 'completed')) && (!q || `${c.name} ${c.brandName} ${c.platforms.join(' ')}`.toLowerCase().includes(q)));
+      .filter(({ c, o }) => (tFilter === 'all' || (tFilter === 'open' ? o && joinable(c) : tFilter === 'asked' ? o && asking(c) : tFilter === 'live' ? !o && LIVE.includes(c.status) : !o && c.status === 'completed')) && (!q || `${c.name} ${c.brandName} ${c.platforms.join(' ')}`.toLowerCase().includes(q)));
     return items.length ? items.map(({ c, o }) => tCard(c, o)).join('')
-      : `<p class="empty bc-none">${q ? 'No campaign matches that search.' : tFilter === 'open' ? 'No campaigns are open to join right now.' : 'Nothing here yet. When the team puts you on a campaign, it shows up here.'}</p>`;
+      : `<p class="empty bc-none">${q ? 'No campaign matches that search.' : tFilter === 'open' ? 'No campaigns are open to join right now.' : tFilter === 'asked' ? 'You have no requests waiting.' : 'Nothing here yet. When the team puts you on a campaign, it shows up here.'}</p>`;
   }
   function campaignsView(a) {
     const n = work(a).mine.length + work(a).open.length;
@@ -591,7 +600,15 @@
         const c = fresh.work.mine.find((x) => String(x.id) === btn.dataset.join);
         T = fresh;
         showTalent({ focusId: btn.dataset.join });
-        toast(c ? `You joined ${c.name}. The Campus Creators team will be in touch.` : 'You joined the campaign.');
+        toast(c ? `You joined ${c.name}. The Campus Creators team will be in touch.` : 'Request sent. The team will answer here.');
+      } catch (ex) { btn.disabled = false; toast(ex.message); }
+    }));
+    main.querySelectorAll('[data-unjoin]').forEach((btn) => btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        T = await api(`/api/talent/campaigns/${btn.dataset.unjoin}/join`, { method: 'DELETE' });
+        showTalent({ focusId: btn.dataset.unjoin });
+        toast('Request cancelled.');
       } catch (ex) { btn.disabled = false; toast(ex.message); }
     }));
   }
@@ -927,7 +944,7 @@
     else wireTalent(T);
     if (!page && welcome) { welcome = false; history.replaceState(null, '', '/account'); }
     if (opts.moved) pageTop();
-    if (opts.focusId) { const el = document.getElementById(`tc-${opts.focusId}`); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } }
+    if (opts.focusId) { const el = document.getElementById(`tc-${opts.focusId}`) || document.getElementById(`oc-${opts.focusId}`); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } }
     if (opts.focusSel) { const el = main.querySelector(opts.focusSel); if (el) el.focus(); }
   }
   // filters and search re-draw only the cards

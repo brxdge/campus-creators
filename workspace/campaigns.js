@@ -8,8 +8,9 @@
 // (brand_accounts.campaignIds). The brand reviews it from their account page
 // (portal.js), and their answers come back here in brandReviews.
 //
-// "Open to all" (openToAll) lets every approved creator see a live
-// campaign in their account and join it themselves (portal.js).
+// Who can take part (access): 'invite', only the creators staff add; 'open',
+// every approved creator sees a live campaign and joins it themselves;
+// 'request', they see it and ask, and staff approve each one (portal.js).
 //
 // Creators are changed one at a time (add, update counts, remove) instead of
 // saving the whole list, so two teammates working on the same campaign
@@ -17,6 +18,9 @@
 
 const STATUSES = ['draft', 'active', 'review', 'wrapping', 'completed'];
 const PLATFORMS = ['TikTok', 'Instagram Reels', 'Instagram Stories', 'Instagram posts', 'YouTube', 'YouTube Shorts', 'Twitch', 'Facebook', 'X / Twitter', 'Snapchat', 'Other'];
+const ACCESS = ['invite', 'open', 'request'];
+// Signing in with the admin passcode is not a login on the Team page, but it can own a campaign too.
+const PASSCODE_USER = 'Admin';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_COUNT = 1000;
 
@@ -43,7 +47,7 @@ module.exports = function registerCampaigns(app, { db, requireAuth, roster, repo
   const list = (raw) => { try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   const shape = (r) => r && ({
     ...r, platforms: list(r.platforms), requirements: list(r.requirements), creators: list(r.creators), brandReviews: list(r.brandReviews),
-    openToAll: !!r.openToAll, submissions: list(r.submissions),
+    joinRequests: list(r.joinRequests), submissions: list(r.submissions),
     reviewChecks: checksFor(list(r.requirements)),
   });
   const q = {
@@ -52,6 +56,7 @@ module.exports = function registerCampaigns(app, { db, requireAuth, roster, repo
     setCreators: db.prepare(`UPDATE workspace_campaigns SET creators = ?, updatedAt = ? WHERE id = ?`),
     manager: db.prepare(`SELECT 1 FROM managers WHERE username = ?`),
     accountName: db.prepare(`SELECT name FROM talent_accounts WHERE id = ?`),
+    accountProfile: db.prepare(`SELECT talent_id FROM talent_accounts WHERE id = ?`),
     brand: db.prepare(`SELECT id, campaignIds FROM brand_accounts WHERE id = ?`),
     brandsAll: db.prepare(`SELECT id, campaignIds FROM brand_accounts`),
     setBrandCampaigns: db.prepare(`UPDATE brand_accounts SET campaignIds = ? WHERE id = ?`),
@@ -84,7 +89,7 @@ module.exports = function registerCampaigns(app, { db, requireAuth, roster, repo
     }
     if (has('owner')) {
       f.owner = text(b.owner, 60);
-      if (f.owner && !q.manager.get(f.owner)) return { error: 'Pick someone on the team.', field: 'owner' };
+      if (f.owner && f.owner !== PASSCODE_USER && !q.manager.get(f.owner)) return { error: 'Pick someone on the team.', field: 'owner' };
     }
     if (has('platforms')) f.platforms = JSON.stringify([...new Set((Array.isArray(b.platforms) ? b.platforms : []).filter((p) => PLATFORMS.includes(p)))]);
     if (has('brief')) f.brief = text(b.brief, 4000);
@@ -97,7 +102,10 @@ module.exports = function registerCampaigns(app, { db, requireAuth, roster, repo
       if (!STATUSES.includes(b.status)) return { error: 'That status isn\'t one we know.' };
       f.status = b.status;
     }
-    if (partial && has('openToAll')) f.openToAll = b.openToAll ? 1 : 0;
+    if (has('access')) {
+      f.access = b.access === undefined ? 'invite' : b.access;
+      if (!ACCESS.includes(f.access)) return { error: 'Choose who can take part.', field: 'access' };
+    }
     if (partial && has('reportId')) {
       f.reportId = b.reportId ? String(b.reportId) : null;
       if (f.reportId && !reports.get(f.reportId)) return { error: 'That brand report no longer exists.' };
@@ -114,9 +122,9 @@ module.exports = function registerCampaigns(app, { db, requireAuth, roster, repo
     if (error) return res.status(400).json({ error, field });
     const now = nowIso();
     const info = db.prepare(`
-      INSERT INTO workspace_campaigns (name, brandName, approver, deadline, deliverables, owner, platforms, brief, requirements, status, creators, createdBy, createdAt, updatedAt)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', '[]', ?, ?, ?)
-    `).run(f.name, f.brandName, f.approver, f.deadline, f.deliverables, f.owner, f.platforms, f.brief, f.requirements, req.session.username || '', now, now);
+      INSERT INTO workspace_campaigns (name, brandName, approver, deadline, deliverables, owner, platforms, brief, requirements, access, status, creators, createdBy, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', '[]', ?, ?, ?)
+    `).run(f.name, f.brandName, f.approver, f.deadline, f.deliverables, f.owner, f.platforms, f.brief, f.requirements, f.access, req.session.username || '', now, now);
     const id = Number(info.lastInsertRowid);
     // its Google Drive folder for submissions; if Drive is down, the
     // campaign is still made and the folder can be made from its drawer
@@ -224,6 +232,10 @@ module.exports = function registerCampaigns(app, { db, requireAuth, roster, repo
     });
     if (!added) return res.status(400).json({ error: 'Pick someone who isn\'t on this campaign yet.' });
     q.setCreators.run(JSON.stringify(creators), nowIso(), c.id);
+    // anyone added this way who had asked to join has their answer
+    const on = new Set(creators.map((x) => x.ref));
+    const left = list(c.joinRequests).filter((r) => !on.has('a:' + r.accountId) && !on.has('r:' + (q.accountProfile.get(r.accountId) || {}).talent_id));
+    db.prepare(`UPDATE workspace_campaigns SET joinRequests = ? WHERE id = ?`).run(JSON.stringify(left), c.id);
     res.json({ ok: true, added });
   });
 
