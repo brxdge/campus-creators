@@ -3,6 +3,7 @@
 (function () {
   const PLATFORMS = ['Instagram', 'TikTok', 'YouTube', 'Twitch', 'Facebook', 'X', 'Snapchat', 'LinkedIn', 'Website', 'Other'];
   const PROVINCES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'];
+  const X = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   let ctx;
 
   const reportUrl = (r) => location.origin + '/report/' + r.slug;
@@ -73,7 +74,7 @@
     function add(item) {
       const r = ctx.el('div', 'rp-row');
       const g = makeRow(item || {}, r);
-      const x = ctx.el('button', 'rp-x', '×');
+      const x = ctx.el('button', 'rp-x', X);
       x.type = 'button'; x.title = 'Remove'; x.setAttribute('aria-label', 'Remove');
       const entry = { get: g };
       x.addEventListener('click', () => { r.remove(); getters.splice(getters.indexOf(entry), 1); });
@@ -95,7 +96,7 @@
     const box = ctx.el('div', 'rp-creator');
     const head = ctx.el('div', 'rp-creator-head');
     const type = select(['Creator', 'Page'], c.type === 'page' ? 'Page' : 'Creator');
-    const rm = ctx.el('button', 'btn ghost small rp-danger', 'Remove');
+    const rm = ctx.el('button', 'amb-del', 'Remove');
     rm.type = 'button';
     rm.addEventListener('click', () => box.remove());
     head.append(type, rm);
@@ -107,26 +108,26 @@
       const a = input(r.label, 'e.g. Instagram Reel', 60), b = input(r.amount, 'e.g. $500', 30);
       row.append(a, b);
       return () => ({ label: a.value, amount: b.value });
-    }, '+ Add Rate');
+    }, '+ Add rate');
     const deliv = rows(c.deliverables, (d, row) => {
       const a = input(d.label, 'e.g. Reels', 60), b = input(d.count, 'Qty', 10);
       b.className = 'rp-qty';
       row.append(a, b);
       return () => ({ label: a.value, count: b.value });
-    }, '+ Add Deliverable');
+    }, '+ Add deliverable');
     const profiles = rows(c.profiles, (p, row) => {
       const pl = select(PLATFORMS, p.platform), u = input(p.url, 'https://instagram.com/…', 500), f = input(p.followers, 'Followers (e.g. 5M)', 20);
       f.className = 'rp-qty';
       row.append(pl, u, f);
       return () => ({ platform: pl.value, url: u.value, followers: f.value });
-    }, '+ Add Profile Link');
+    }, '+ Add profile link');
     const posts = rows(c.posts, (p, row) => {
       const pl = select(PLATFORMS, p.platform), u = input(p.url, 'Post link', 500), l = input(p.label, 'Label (optional)', 80);
       const th = imagePicker(p.thumb, 'thumbnail');
       row.classList.add('rp-row-post');
       row.append(pl, u, l, th);
       return () => ({ platform: pl.value, url: u.value, label: l.value, thumb: th.get() });
-    }, '+ Add Post');
+    }, '+ Add post');
 
     box.append(head, field('Name', name), field('Photo', photo), field('Province (optional)', province),
       field('Rates (optional, shown on the report)', rates), field('Deliverables (shown as chips)', deliv),
@@ -144,14 +145,14 @@
     const overlay = ctx.el('div', 'rp-overlay');
     const modal = ctx.el('div', 'rp-modal');
     modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true');
-    const close = ctx.el('button', 'rp-close', '×');
+    const close = ctx.el('button', 'rp-close', X);
     close.type = 'button'; close.setAttribute('aria-label', 'Close');
     const dismiss = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape') dismiss(); };
     document.addEventListener('keydown', onKey);
     close.addEventListener('click', dismiss);
 
-    modal.appendChild(ctx.el('h3', null, report ? 'Edit Brand Report' : 'Add Brand Report'));
+    modal.appendChild(ctx.el('h3', null, report ? 'Edit brand report' : 'Add brand report'));
     modal.appendChild(ctx.el('p', 'rp-hint', 'A private, passcode-protected link for one brand. Add each creator who posted for this campaign, their profile link(s), and the specific posts they made.'));
 
     const title = input(r.title, 'e.g. Nike Brand Post', 100);
@@ -162,14 +163,14 @@
     notes.placeholder = 'e.g. Here are the posts our talents made for your campaign!';
     const pass = input(r.passcode, report ? '' : 'Leave blank to generate one', 60);
 
-    modal.append(field('Report Title', title), field('Brand Name', brand), field('Brand Logo (optional)', logo),
+    modal.append(field('Report title', title), field('Brand name', brand), field('Brand logo (optional)', logo),
       field('Notes shown to the brand (optional)', notes), field('Passcode', pass));
 
     const list = ctx.el('div', 'rp-creators');
     (r.creators || []).forEach((c) => list.appendChild(creatorBlock(c)));
     const bar = ctx.el('div', 'rp-bar');
-    bar.appendChild(ctx.el('h4', null, 'Creators & Pages'));
-    const addC = ctx.el('button', 'btn ghost small', '+ Add Creator'), addP = ctx.el('button', 'btn ghost small', '+ Add Page');
+    bar.appendChild(ctx.el('h4', null, 'Creators &amp; pages'));
+    const addC = ctx.el('button', 'btn ghost small', '+ Add creator'), addP = ctx.el('button', 'btn ghost small', '+ Add page');
     addC.type = addP.type = 'button';
     addC.addEventListener('click', () => list.appendChild(creatorBlock({ type: 'creator' })));
     addP.addEventListener('click', () => list.appendChild(creatorBlock({ type: 'page' })));
@@ -217,7 +218,7 @@
     catch (err) { view.appendChild(ctx.el('p', 'loading', err.message)); return; }
 
     const top = ctx.el('div', 'amb-bar');
-    const add = ctx.el('button', 'btn small', '+ Add Brand Report');
+    const add = ctx.el('button', 'btn small', '+ Add brand report');
     add.type = 'button';
     add.addEventListener('click', () => openEditor(null, ctx.rerender));
     top.append(add, ctx.el('span', 'amb-count', reports.length + ' report' + (reports.length === 1 ? '' : 's')));
@@ -235,26 +236,28 @@
       info.appendChild(ctx.el('strong')).textContent = r.title;
       info.appendChild(ctx.el('span')).textContent = r.brand + ' · ' + r.creators.length + ' creator' + (r.creators.length === 1 ? '' : 's/pages') + (r.campaign_id ? ' · linked to a Workspace campaign' : '');
       const pc = ctx.el('span', 'rp-pass');
-      pc.textContent = 'Passcode: ' + r.passcode;
-      info.appendChild(pc);
+      pc.textContent = 'Passcode';
+      pc.appendChild(ctx.el('b')).textContent = r.passcode;
       const acts = ctx.el('div', 'rp-tacts');
-      const link = ctx.el('button', 'btn ghost small', 'Copy Link');
-      const both = ctx.el('button', 'btn ghost small', 'Copy Link + Passcode');
-      const open = ctx.el('a', 'btn ghost small', 'Open');
+      const link = ctx.el('button', 'btn ghost small', 'Copy link');
+      const both = ctx.el('button', 'btn ghost small', 'Copy link + passcode');
+      const open = ctx.el('a', 'rp-quiet', 'Open');
       open.href = '/report/' + r.slug; open.target = '_blank'; open.rel = 'noopener';
-      const edit = ctx.el('button', 'btn ghost small', 'Edit');
+      const edit = ctx.el('button', 'rp-quiet', 'Edit');
       const del = ctx.el('button', 'amb-del', 'Delete');
       [link, both, edit, del].forEach((b) => { b.type = 'button'; });
       link.addEventListener('click', async () => ctx.toast((await copy(reportUrl(r))) ? 'Link copied.' : 'Couldn’t copy: ' + reportUrl(r), false));
       both.addEventListener('click', async () => ctx.toast((await copy(`${reportUrl(r)}\nPasscode: ${r.passcode}`)) ? 'Link and passcode copied.' : 'Couldn’t copy.', false));
       edit.addEventListener('click', () => openEditor(r, ctx.rerender));
       del.addEventListener('click', async () => {
-        if (!confirm(`Delete "${r.title}"? The brand's link will stop working. This cannot be undone.`)) return;
+        if (!(await window.CCAsk(`Delete "${r.title}"?`, "The brand's link will stop working. This can't be undone.", 'Delete'))) return;
         try { await ctx.api('/api/admin/reports/' + r.id, { method: 'DELETE' }); ctx.toast('Deleted.'); ctx.rerender(); }
         catch (err) { ctx.toast(err.message, true); }
       });
-      acts.append(link, both, open, edit, del);
-      row.append(logo, info, acts);
+      const more = ctx.el('div', 'rp-more');
+      more.append(open, edit, del);
+      acts.append(link, both, more);
+      row.append(logo, info, pc, acts);
       table.appendChild(row);
     });
     view.appendChild(table);

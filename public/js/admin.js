@@ -15,6 +15,7 @@
   const passcode = document.getElementById('passcode');
   const gateError = document.getElementById('gateError');
   const view = document.getElementById('view');
+  const crumbPage = document.getElementById('crumbPage');
   const viewTitle = document.getElementById('viewTitle');
   const viewDesc = document.getElementById('viewDesc');
   const crumb = document.getElementById('crumb');
@@ -82,7 +83,7 @@
     },
   };
   const VIEWS = {
-    dashboard: { title: 'Dashboard', crumb: 'Overview', desc: 'Everything you can update on the site, at a glance.' },
+    dashboard: { title: 'Dashboard', crumb: 'Admin', desc: 'New messages, and what the site still needs.' },
     brands: { title: 'Creators in Action', crumb: 'Brands page', desc: 'Brand campaign photos and videos. These fill the homepage feed wall, the brand carousel and any section without its own media.' },
   };
   Object.keys(GROUPS).forEach((k) => { VIEWS[k] = GROUPS[k]; });
@@ -95,7 +96,7 @@
   const DISCOVERED_COMING_SOON = false;
   VIEWS['discovered'] = { title: 'Discovered creators', crumb: 'Creators', desc: DISCOVERED_COMING_SOON ? '' : 'Creators you saved in Creator Search and sent to the website. Private: only visible here, never on the public site.', discovered: true };
 
-  VIEWS['reports'] = { title: 'Brand Reports', crumb: 'Creators', desc: 'Private, shareable pages for one brand at a time. Send the link and passcode and they can see every creator\u2019s profile and the specific posts made for that campaign, with no login needed on their end.', reports: true };
+  VIEWS['reports'] = { title: 'Brand reports', crumb: 'Creators', desc: 'Private, shareable pages for one brand at a time. Send the link and passcode and they can see every creator\u2019s profile and the specific posts made for that campaign, with no login needed on their end.', reports: true };
 
   // readable labels + the order fields are shown in
   const FIELD_LABELS = {
@@ -116,6 +117,8 @@
   let unread = { brand: 0, talent: 0, affiliate: 0 };
   let inboxFilter = 'all';
   let inboxQuery = '';
+  let openNext = null;          // a message picked on the dashboard: opened once its inbox is on screen
+  const openBrands = new Set(); // brands left open, so an upload doesn't close the one you're working on
 
   let brands = [];
   let ambassadors = null;       // null = roster not available on the server
@@ -165,12 +168,55 @@
     return { video: v || null, photo: p || null };
   }
 
+  const svg = (path, size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${path}</svg>`;
+  const X_ICON = svg('<path d="M6 6l12 12M18 6L6 18"/>', 14);
+
+  // An "are you sure" window. Resolves true only for the yes button; Cancel, Esc, a click
+  // outside and leaving the page all mean no. The other admin scripts use it too.
+  function ask(title, text, yes) {
+    return new Promise((resolve) => {
+      const back = document.activeElement;
+      const wrap = el('div', 'ask', `<div class="ask-box" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askP">
+        <h2 id="askT"></h2><p id="askP"></p>
+        <div class="ask-foot"><button class="btn ghost" type="button" data-no>Cancel</button><button class="btn" type="button" data-yes></button></div></div>`);
+      wrap.querySelector('h2').textContent = title;
+      wrap.querySelector('p').textContent = text;
+      const no = wrap.querySelector('[data-no]'), ok = wrap.querySelector('[data-yes]');
+      ok.textContent = yes;
+      const done = (answer) => {
+        document.removeEventListener('keydown', onKey, true);
+        window.removeEventListener('hashchange', cancel);
+        wrap.remove();
+        if (back && back.isConnected) back.focus({ preventScroll: true });
+        resolve(answer);
+      };
+      const cancel = () => done(false);
+      // first in line for the keys, so Esc doesn't also close what's underneath
+      const onKey = (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+        else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === no ? ok : no).focus(); }
+      };
+      no.addEventListener('click', cancel);
+      ok.addEventListener('click', () => done(true));
+      wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) { e.preventDefault(); cancel(); } });
+      document.addEventListener('keydown', onKey, true);
+      window.addEventListener('hashchange', cancel);
+      document.body.appendChild(wrap);
+      no.focus();
+    });
+  }
+  window.CCAsk = ask;
+
   // ---------- session ----------
   async function checkSession() {
+    gate.hidden = true;                    // so someone already signed in doesn't see it flash past
     try {
       const { signedIn } = await api('/api/admin/session');
-      if (signedIn) showApp();
-    } catch (e) { /* stay on the gate */ }
+      if (signedIn) { showApp(); return; }
+    } catch (e) { /* show the gate */ }
+    gate.hidden = false;
+    passcode.focus();
   }
 
   function showApp() {
@@ -207,10 +253,16 @@
   function route() {
     const key = (location.hash || '#dashboard').slice(1);
     current = VIEWS[key] ? key : 'dashboard';
-    document.querySelectorAll('#sideNav a').forEach((a) => a.classList.toggle('active', a.dataset.view === current));
+    document.querySelectorAll('#sideNav a').forEach((a) => {
+      const on = a.dataset.view === current;
+      a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
     const v = VIEWS[current];
     viewTitle.textContent = v.title;
     crumb.textContent = v.crumb;
+    crumbPage.textContent = v.title;
+    document.title = v.title + ' | Admin | Campus Creators';
     viewDesc.textContent = v.desc;
     app.classList.remove('side-open');
     load();
@@ -308,47 +360,63 @@
       if (b && b.media.length) slotsFilled++;
     }));
 
+    const waiting = submissions ? submissions.filter((s) => !s.read).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)) : [];
+    const withMedia = realBrands.filter((b) => b.media.length).length;
+
     const stats = el('div', 'stats');
     [
-      [realBrands.length, 'Brands'],
-      [brandFiles, 'Brand files'],
-      [submissions ? (unread.brand + unread.talent + unread.affiliate) : '\u2013', 'Unread messages'],
-      [slotsFilled + ' / ' + slotsTotal, 'Placeholders filled'],
-    ].forEach(([num, label]) => {
-      const s = el('div', 'stat');
-      s.append(el('strong', null, String(num)), el('span', null, label));
+      ['Unread messages', submissions ? waiting.length : '\u2013', submissions ? 'Across all three inboxes' : 'Inbox isn\u2019t connected', waiting.length > 0],
+      ['Photo and video spots filled', slotsFilled + ' of ' + slotsTotal, slotsTotal > slotsFilled ? (slotsTotal - slotsFilled) + ' still empty' : 'All filled'],
+      ['Brands', realBrands.length, withMedia + ' with photos or videos'],
+      ['Brand files', brandFiles, brandVideos + ' video' + (brandVideos === 1 ? '' : 's') + ', ' + (brandFiles - brandVideos) + ' photo' + (brandFiles - brandVideos === 1 ? '' : 's')],
+    ].forEach(([label, num, note, hot]) => {
+      const s = el('div', 'stat' + (hot ? ' hot' : ''));
+      s.append(el('span', null, label), el('strong', null, String(num)), el('small', null, note));
       stats.appendChild(s);
     });
     view.appendChild(stats);
 
-    const list = el('div', 'overview');
-    const rows = [];
+    const cardOf = (title, note) => {
+      const c = el('section', 'card', '<header><h2></h2><span></span></header>');
+      c.querySelector('h2').textContent = title;
+      c.querySelector('header span').textContent = note || '';
+      return c;
+    };
+    const line = (key, cls, html) => { const a = el('a', 'ln ' + cls, html); a.href = '#' + key; return a; };
+    const cols = el('div', 'dash'), left = el('div', 'stack');
+
     if (submissions) {
+      // the newest unread messages; clicking one opens it in its inbox
+      const latest = cardOf('Waiting for you', waiting.length > 5 ? 'Newest 5 of ' + waiting.length : '');
+      waiting.slice(0, 5).forEach((s) => {
+        const a = line('inbox-' + s.type, 'ln-msg', '<div><b></b><small></small></div><span class="rt"></span>');
+        a.querySelector('b').textContent = nameOf(s);
+        a.querySelector('small').textContent = [VIEWS['inbox-' + s.type].title, summaryOf(s), previewOf(s)].filter(Boolean).join(' \u00b7 ');
+        a.querySelector('.rt').textContent = fmtDate(s.createdAt);
+        a.addEventListener('click', () => { inboxFilter = 'all'; inboxQuery = ''; openNext = s.id; });
+        latest.appendChild(a);
+      });
+      if (!waiting.length) latest.appendChild(el('p', 'quiet', '<b>You\u2019re all caught up</b>New messages show up here.'));
+      const boxes = cardOf('Inboxes');
       ['brand', 'talent', 'affiliate'].forEach((t) => {
         const total = submissions.filter((s) => s.type === t).length;
-        rows.push(['inbox-' + t, VIEWS['inbox-' + t].title, 'Inbox', total - unread[t], total, 'read']);
+        boxes.appendChild(line('inbox-' + t, 'ln-box', `<b>${VIEWS['inbox-' + t].title}</b><span class="rt">${unread[t] ? `<span class="need">${unread[t]} unread</span> of ${total}` : total ? `${total}, all read` : 'None yet'}</span>`));
       });
+      left.append(latest, boxes);
+      cols.appendChild(left);
     }
-    rows.push(['brands', 'Creators in Action', 'Brands page', realBrands.filter((b) => b.media.length).length, realBrands.length || 0, 'brands with media']);
-    Object.keys(GROUPS).forEach((k) => {
-      const g = GROUPS[k];
-      const filled = g.slots.filter(([key]) => { const b = brandByName(key); return b && b.media.length; }).length;
-      rows.push([k, g.title, g.crumb, filled, g.slots.length, 'filled']);
-    });
-    rows.forEach(([key, title, page, done, total, word]) => {
+
+    const site = cardOf('Site photos and videos', 'Spots filled');
+    const rows = [['brands', withMedia, realBrands.length]];
+    Object.keys(GROUPS).forEach((k) => rows.push([k, GROUPS[k].slots.filter(([key]) => { const b = brandByName(key); return b && b.media.length; }).length, GROUPS[k].slots.length]));
+    rows.forEach(([key, done, total]) => {
       const pct = total ? Math.round((done / total) * 100) : 0;
-      const row = el('a', 'ov-row');
-      row.href = '#' + key;
-      row.innerHTML = `
-        <div class="ov-main"><span class="ov-page"></span><h3></h3></div>
-        <div class="ov-bar"><span style="width:${pct}%"></span></div>
-        <span class="ov-count">${done} / ${total} ${word}</span>
-        <span class="ov-go">Manage &#8594;</span>`;
-      row.querySelector('.ov-page').textContent = page;
-      row.querySelector('h3').textContent = title;
-      list.appendChild(row);
+      site.appendChild(line(key, 'ln-sec', `<div><b>${VIEWS[key].title}</b><small>${VIEWS[key].crumb}</small></div>
+        <div class="ov-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
+        <span class="rt">${total && done === total ? '<span class="done">All filled</span>' : total ? `${done} of ${total}` : 'None yet'}</span>`));
     });
-    view.appendChild(list);
+    cols.appendChild(site);
+    view.appendChild(cols);
   }
 
   // ---------- inbox ----------
@@ -358,6 +426,22 @@
     const same = d.toDateString() === today.toDateString();
     return same ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
       : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+  }
+
+  const nameOf = (s) => { const d = s.data || {}; return d.fullName || [d.firstName, d.lastName].filter(Boolean).join(' ') || '(no name)'; };
+  function summaryOf(s) {
+    const d = s.data || {};
+    return s.type === 'brand'
+      ? [d.company, d.budget].filter(Boolean).join(' \u00b7 ')
+      : s.type === 'affiliate'
+        ? [[d.city, d.province].filter(Boolean).join(', '), d.age ? 'Age ' + d.age : ''].filter(Boolean).join(' \u00b7 ')
+        : [d.university === 'Other' && d.universityOther ? d.universityOther : d.university, d.year].filter(Boolean).join(' \u00b7 ');
+  }
+  function previewOf(s) {
+    const d = s.data || {};
+    return s.type === 'brand' ? (d.message || '')
+      : s.type === 'affiliate' ? (d.experience ? 'Past brand work: ' + d.experience : '')
+      : (Array.isArray(d.interests) ? d.interests.join(', ') : '');
   }
 
   function renderInbox(type) {
@@ -374,9 +458,9 @@
         <button type="button" data-f="all">All <span>${all.length}</span></button>
         <button type="button" data-f="unread">Unread <span>${all.filter((s) => !s.read).length}</span></button>
       </div>
-      <input type="text" class="inbox-search" placeholder="${type === 'affiliate' ? 'Search name, email, city…' : 'Search name, email, school…'}">
-      <button class="btn small bulk-del" type="button" hidden>Delete selected</button>
-      <a class="btn ghost small" href="/api/admin/submissions.csv?type=${type}">Export CSV</a>`;
+      <input type="text" class="inbox-search" aria-label="Search ${VIEWS['inbox-' + type].title}" placeholder="Search name, email, ${{ brand: 'company', talent: 'school', affiliate: 'city' }[type]}…">
+      <button class="btn danger bulk-del" type="button" hidden>Delete selected</button>
+      <a class="btn ghost" href="/api/admin/submissions.csv?type=${type}">Export CSV</a>`;
     const selected = new Set();
     const bulkBtn = bar.querySelector('.bulk-del');
     function syncBulk() {
@@ -386,7 +470,8 @@
     bulkBtn.addEventListener('click', () => removeSubmissions(Array.from(selected), type));
     bar.querySelectorAll('.seg button').forEach((b) => {
       b.classList.toggle('on', b.dataset.f === inboxFilter);
-      b.addEventListener('click', () => { inboxFilter = b.dataset.f; render(); });
+      b.setAttribute('aria-pressed', String(b.dataset.f === inboxFilter));
+      b.addEventListener('click', () => { inboxFilter = b.dataset.f; render(); view.querySelector('.seg .on').focus({ preventScroll: true }); });
     });
     const search = bar.querySelector('.inbox-search');
     search.value = inboxQuery;
@@ -402,12 +487,15 @@
         (!q || JSON.stringify(s.data).toLowerCase().indexOf(q) !== -1));
       list.innerHTML = '';
       if (!rows.length) {
-        list.innerHTML = `<p class="empty inbox-empty">${all.length ? 'Nothing matches.' : 'No ' + NOUN[type][1] + ' yet.'}</p>`;
+        list.innerHTML = `<p class="inbox-empty loading">${all.length ? 'Nothing matches.' : 'No ' + NOUN[type][1] + ' yet.'}</p>`;
         return;
       }
       rows.forEach((s) => list.appendChild(inboxRow(s, type, selected, syncBulk)));
     }
     drawList();
+    const picked = openNext && list.querySelector(`[data-id="${CSS.escape(String(openNext))}"]`);
+    openNext = null;
+    if (picked) { picked.querySelector('.msg-head').click(); picked.scrollIntoView({ block: 'nearest' }); picked.querySelector('.msg-open').focus({ preventScroll: true }); }
   }
 
   async function removeSubmissions(ids, type) {
@@ -415,7 +503,7 @@
     const label = ids.length === 1
       ? `this ${NOUN[type][0]}`
       : `${ids.length} ${NOUN[type][1]}`;
-    if (!confirm(`Delete ${label}? This cannot be undone.`)) return;
+    if (!(await ask(`Delete ${label}?`, "This can't be undone.", 'Delete'))) return;
     let failed = 0;
     for (const id of ids) {
       try { await api('/api/admin/submissions/' + id, { method: 'DELETE' }); }
@@ -427,32 +515,24 @@
 
   function inboxRow(s, type, selected, onSelect) {
     const d = s.data || {};
-    const name = d.fullName || [d.firstName, d.lastName].filter(Boolean).join(' ') || '(no name)';
-    const sub = type === 'brand'
-      ? [d.company, d.budget].filter(Boolean).join(' \u00b7 ')
-      : type === 'affiliate'
-        ? [[d.city, d.province].filter(Boolean).join(', '), d.age ? 'Age ' + d.age : ''].filter(Boolean).join(' \u00b7 ')
-        : [d.university === 'Other' && d.universityOther ? d.universityOther : d.university, d.year].filter(Boolean).join(' \u00b7 ');
-    const preview = type === 'brand' ? (d.message || '')
-      : type === 'affiliate' ? (d.experience ? 'Past brand work: ' + d.experience : '')
-      : (Array.isArray(d.interests) ? d.interests.join(', ') : '');
-
     const row = el('div', 'msg' + (s.read ? '' : ' unread'));
+    row.dataset.id = s.id;
     row.innerHTML = `
       <div class="msg-head">
-        <label class="msg-check" title="Select"><input type="checkbox"></label>
+        <label class="msg-check"><input type="checkbox"></label>
         <span class="dot"></span>
-        <div class="msg-who"><strong></strong><span class="msg-sub"></span></div>
+        <div class="msg-who"><button class="msg-open" type="button" aria-expanded="false"><strong></strong></button><span class="msg-sub"></span></div>
         <p class="msg-preview"></p>
         <span class="msg-date">${fmtDate(s.createdAt)}</span>
         <button class="msg-trash" type="button" title="Delete" aria-label="Delete">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6.5h16M9 6.500V4.500h6v2M18 6.500l-.8 12.500a1 1 0 0 1-1 1H7.800a1 1 0 0 1-1-1L6 6.500M10 10.500v6M14 10.500v6"/></svg>
         </button>
       </div>
       <div class="msg-body"></div>`;
-    row.querySelector('strong').textContent = name;
-    row.querySelector('.msg-sub').textContent = [d.email, sub].filter(Boolean).join(' \u00b7 ');
-    row.querySelector('.msg-preview').textContent = preview;
+    row.querySelector('strong').textContent = nameOf(s);
+    row.querySelector('.msg-check input').setAttribute('aria-label', 'Select ' + nameOf(s));
+    row.querySelector('.msg-sub').textContent = [d.email, summaryOf(s)].filter(Boolean).join(' \u00b7 ');
+    row.querySelector('.msg-preview').textContent = previewOf(s);
 
     const body = row.querySelector('.msg-body');
     const shown = Object.assign({}, d);
@@ -484,7 +564,7 @@
       : type === 'affiliate' ? 'Your Campus Creators affiliate sign-up' : 'Your Campus Creators application';
     actions.innerHTML = `
       <a class="btn small" href="mailto:${encodeURIComponent(d.email || '')}?subject=${encodeURIComponent(replySubject)}">Reply by email</a>
-      <button class="btn ghost small" type="button" data-act="toggle">Mark as unread</button>
+      <button class="btn ghost small" type="button" data-act="toggle">${s.read ? 'Mark as unread' : 'Mark as read'}</button>
       <button class="msg-del" type="button" data-act="delete">Delete</button>
       <span class="msg-stamp">Received ${new Date(s.createdAt).toLocaleString()}</span>`;
     body.appendChild(actions);
@@ -518,6 +598,7 @@
 
     row.querySelector('.msg-head').addEventListener('click', () => {
       const open = row.classList.toggle('open');
+      row.querySelector('.msg-open').setAttribute('aria-expanded', String(open));
       if (open && !s.read) setRead(true);
     });
     actions.querySelector('[data-act=toggle]').addEventListener('click', () => setRead(!s.read));
@@ -527,7 +608,7 @@
 
   // ---------- uploads ----------
   function wireDrop(drop, input, onFiles) {
-    drop.addEventListener('click', () => input.click());
+    drop.addEventListener('click', (e) => { if (e.target !== input) input.click(); });   // the keyboard presses the input itself
     // copy the FileList first: clearing input.value empties it, and the
     // upload may start only after an async slot-creation step
     input.addEventListener('change', () => {
@@ -582,7 +663,7 @@
   }
 
   async function deleteMedia(m) {
-    if (!confirm('Delete this file?')) return;
+    if (!(await ask('Delete this file?', "It comes off the site too. This can't be undone.", 'Delete'))) return;
     try {
       await api('/api/admin/media/' + m.id, { method: 'DELETE' });
       toast('Deleted.');
@@ -598,7 +679,7 @@
       : `<img src="${src}" alt="" loading="lazy">`;
     item.insertAdjacentHTML('beforeend',
       `<span class="media-kind">${badge || m.kind}</span>` +
-      '<button class="media-del" type="button" title="Delete">&times;</button>');
+      `<button class="media-del" type="button" title="Delete" aria-label="Delete this ${m.kind}">${X_ICON}</button>`);
     const vid = item.querySelector('video');
     if (vid) {
       item.addEventListener('mouseenter', () => vid.play().catch(() => {}));
@@ -614,9 +695,9 @@
   function ambForm(values, submitLabel, onSubmit, onCancel) {
     const f = el('form', 'amb-form');
     f.innerHTML = `
-      <input type="text" name="name" placeholder="Name (e.g. Maya R.)" maxlength="60" required>
-      <input type="text" name="focus" placeholder="Focus (e.g. Lifestyle)" maxlength="40">
-      <input type="text" name="school" placeholder="School (e.g. UofT)" maxlength="60">
+      <label class="fld"><span>Name</span><input type="text" name="name" placeholder="e.g. Maya R." maxlength="60" required></label>
+      <label class="fld"><span>Focus</span><input type="text" name="focus" placeholder="e.g. Lifestyle" maxlength="40"></label>
+      <label class="fld"><span>School</span><input type="text" name="school" placeholder="e.g. UofT" maxlength="60"></label>
       <div class="amb-form-actions">
         <button class="btn small" type="submit"></button>
         <button class="btn ghost small" type="button" data-cancel>Cancel</button>
@@ -637,9 +718,9 @@
   function caseForm(values, submitLabel, onSubmit, onCancel) {
     const f = el('form', 'amb-form case-form');
     f.innerHTML = `
-      <input type="text" name="title" placeholder="Title (e.g. Beverage launch)" maxlength="80" required>
-      <input type="text" name="flag" placeholder="Status label (e.g. Case study, In progress)" maxlength="40">
-      <textarea name="desc" placeholder="Short description or results (one or two lines)" maxlength="400" rows="3"></textarea>
+      <label class="fld"><span>Title</span><input type="text" name="title" placeholder="e.g. Beverage launch" maxlength="80" required></label>
+      <label class="fld"><span>Status label</span><input type="text" name="flag" placeholder="e.g. Case study, In progress" maxlength="40"></label>
+      <label class="fld wide"><span>Description</span><textarea name="desc" placeholder="One or two lines on what you did or the results" maxlength="400" rows="3"></textarea></label>
       <label class="case-pub"><input type="checkbox" name="published"> Published (show on the site)</label>
       <div class="amb-form-actions">
         <button class="btn small" type="submit"></button>
@@ -686,11 +767,11 @@
 
     if (!cases.length) { view.appendChild(el('p', 'empty', 'No case studies yet. Add one above.')); return; }
 
-    const grid = el('div', 'slot-grid');
+    const grid = el('div', 'slot-grid wide');
     cases.forEach((c, i) => {
       const card = slotCard('slot-work-' + c.id, c.title, i, GROUPS.work.ratio);
       const pill = card.querySelector('.pill');
-      const pub = el('span', 'pill ' + (c.published ? 'video' : 'empty'));
+      const pub = el('span', 'pill ' + (c.published ? 'live' : 'empty'));
       pub.textContent = c.published ? 'Published' : 'Draft';
       pill.after(pub);
       const sub = el('p', 'amb-sub');
@@ -715,7 +796,7 @@
         form.querySelector('input').focus();
       });
       actions.querySelector('[data-del]').addEventListener('click', async () => {
-        if (!confirm(`Delete "${c.title}" and its uploaded media? This cannot be undone.`)) return;
+        if (!(await ask(`Delete "${c.title}"?`, "Its photos and videos are deleted too. This can't be undone.", 'Delete'))) return;
         try {
           await api('/api/admin/cases/' + c.id, { method: 'DELETE' });
           const slot = brandByName('slot-work-' + c.id);
@@ -782,7 +863,7 @@
       });
 
       actions.querySelector('[data-del]').addEventListener('click', async () => {
-        if (!confirm(`Delete ${p.name} and their uploaded media? This cannot be undone.`)) return;
+        if (!(await ask(`Delete ${p.name}?`, "Their photos and videos are deleted too. This can't be undone.", 'Delete'))) return;
         try {
           await api('/api/admin/roster/' + p.id, { method: 'DELETE' });
           const slot = brandByName('slot-roster-' + p.id);
@@ -813,12 +894,12 @@
     const card = el('div', 'slot' + (media.length ? ' filled' : ''));
     card.innerHTML = `
       <div class="slot-preview" style="aspect-ratio:${ratio}">
-        <span class="slot-num">${String(index + 1).padStart(2, '0')}</span>
+        <span class="slot-num">${index + 1}</span>
         <div class="slot-empty">
-          <span class="slot-plus">+</span>
+          ${svg('<path d="M12 16V5M7.5 9.500L12 5l4.500 4.500M5 16.500v1.500a1.500 1.500 0 0 0 1.500 1.500h11a1.500 1.500 0 0 0 1.500-1.500v-1.500"/>', 20)}
           <p>Drop a photo or video</p>
         </div>
-        <input type="file" multiple accept="${ACCEPT}">
+        <input type="file" class="vh" multiple accept="${ACCEPT}">
       </div>
       <div class="progress"><span></span></div>
       <div class="slot-meta">
@@ -827,6 +908,7 @@
       </div>
       <div class="slot-files"></div>`;
     card.querySelector('h3').textContent = label;
+    card.querySelector('input').setAttribute('aria-label', 'Add a photo or video to ' + label);
 
     const preview = card.querySelector('.slot-preview');
     const input = card.querySelector('input');
@@ -867,7 +949,7 @@
   // ---------- Creators in Action (brands) ----------
   function renderBrands() {
     const add = el('div', 'add-brand');
-    add.innerHTML = '<input type="text" placeholder="Add a new brand…"><button class="btn small" type="button">Add brand</button>';
+    add.innerHTML = '<input type="text" aria-label="New brand name" placeholder="Add a new brand…"><button class="btn" type="button">Add brand</button>';
     const addInput = add.querySelector('input');
     const addBtn = add.querySelector('button');
     async function addBrand() {
@@ -902,31 +984,38 @@
     card.innerHTML = `
       <div class="brand-head">
         <div class="brand-title">
-          <h3></h3>
-          <span class="brand-count">${photos} photo${photos === 1 ? '' : 's'} · ${videos} video${videos === 1 ? '' : 's'}</span>
+          <h3><button class="brand-open" type="button" aria-expanded="false"></button></h3>
+          <span class="brand-count">${brand.media.length ? `${photos} photo${photos === 1 ? '' : 's'} · ${videos} video${videos === 1 ? '' : 's'}` : 'Nothing uploaded yet'}</span>
         </div>
         <div class="brand-actions">
           <button class="brand-del" type="button">Remove</button>
-          <span class="brand-chevron">&#9660;</span>
+          <span class="brand-chevron">${svg('<path d="M6 9l6 6 6-6"/>', 16)}</span>
         </div>
       </div>
       <div class="brand-body">
         <div class="drop">
-          <input type="file" multiple accept="${ACCEPT}">
+          <input type="file" class="vh" multiple accept="${ACCEPT}" aria-label="Add photos or videos">
           <p>Drop files here, or click to choose</p>
           <small>JPG, PNG, WEBP, MP4, MOV, WEBM. Vertical crops work best.</small>
         </div>
         <div class="progress"><span></span></div>
         <div class="media-grid"></div>
       </div>`;
-    card.querySelector('h3').textContent = brand.name;
+    const openBtn = card.querySelector('.brand-open');
+    openBtn.textContent = brand.name;
+    const setOpen = (open) => {
+      card.classList.toggle('open', open);
+      openBtn.setAttribute('aria-expanded', String(open));
+      if (open) openBrands.add(brand.id); else openBrands.delete(brand.id);
+    };
+    setOpen(openBrands.has(brand.id));
 
     card.querySelector('.brand-head').addEventListener('click', (e) => {
       if (e.target.closest('.brand-del')) return;
-      card.classList.toggle('open');
+      setOpen(!card.classList.contains('open'));
     });
     card.querySelector('.brand-del').addEventListener('click', async () => {
-      if (!confirm(`Remove "${brand.name}" and all its uploaded files? This cannot be undone.`)) return;
+      if (!(await ask(`Remove "${brand.name}"?`, "All its photos and videos are deleted too. This can't be undone.", 'Remove'))) return;
       try {
         await api('/api/admin/brands/' + brand.id, { method: 'DELETE' });
         toast('Brand removed.');

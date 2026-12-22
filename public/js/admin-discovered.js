@@ -183,7 +183,7 @@
   async function remove(ids) {
     if (!ids.length) return;
     const label = ids.length === 1 ? 'this creator' : ids.length + ' creators';
-    if (!confirm('Delete ' + label + '? If Creator Search sends them again they will come back as new.')) return;
+    if (!(await window.CCAsk('Delete ' + label + '?', 'If Creator Search sends them again they will come back as new.', 'Delete'))) return;
     try {
       if (ids.length === 1) await api('/api/admin/discovered/' + ids[0], null, 'DELETE');
       else await api('/api/admin/discovered/delete', { ids });
@@ -702,7 +702,7 @@
     // where it comes from, and cautions worth seeing before pressing Send
     const line = (text, quiet) => {
       const p = node('p', 'dc-hint', text);
-      if (quiet) p.style.color = 'rgba(255,255,255,.6)';
+      if (quiet) p.classList.add('dc-hint-quiet');
       d.appendChild(p);
       return p;
     };
@@ -1089,7 +1089,7 @@
     ui.seenAll.hidden = !n.new;
     ui.seenAll.addEventListener('click', async () => {
       const left = data.items.filter((c) => !c.seen).length;
-      if (!confirm('Mark all ' + left + (left === 1 ? ' new creator' : ' new creators') + ' as seen? The “New” marks go away.')) return;
+      if (!(await window.CCAsk('Mark all ' + left + (left === 1 ? ' new creator' : ' new creators') + ' as seen?', 'The “New” marks go away.', 'Mark as seen'))) return;
       try {
         const r = await api('/api/admin/discovered/seen', { all: true });
         data.items.forEach((c) => { c.seen = true; });

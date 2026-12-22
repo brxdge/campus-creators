@@ -240,7 +240,7 @@
       target: '.dc-list .dc-row, .dc-list .dc-card',
       title: 'One creator per row',
       body: '<p>Photo (or initials), name, @handle, followers, email, and whether you have emailed them. A bold name with a red <b>New</b> tag has not been opened yet.</p>' +
-        '<p>Click anywhere on a row to open the full details. The circle selects the creator.</p>',
+        '<p>Click anywhere on a row to open the full details. The box on the left selects the creator.</p>',
     });
 
     steps.push({
@@ -309,7 +309,7 @@
       when: hasRows,
       target: () => visibleEl('.dc-thead .dc-check') || visibleEl('.dc-list .dc-check'),
       title: 'Select several',
-      body: '<p>Tick the circle on a creator’s row. On wide screens, the circle in the list heading selects everyone in the list.</p>',
+      body: '<p>Tick the box on a creator’s row. On wide screens, the box in the list heading selects everyone in the list.</p>',
     });
 
     steps.push({
@@ -484,7 +484,8 @@
     if (!sc) return;
     const win = sc === document.scrollingElement || sc === document.documentElement;
     const box = win ? { top: 0, bottom: window.innerHeight } : sc.getBoundingClientRect();
-    const top = box.top + 16;
+    const bar = win && $('.top');                                                      // the bar that stays at the top of the page covers this much
+    const top = box.top + (bar ? bar.offsetHeight : 0) + 16;
     const bottom = box.bottom - (small() ? cardHeight + 28 : 16);
     const r = el.getBoundingClientRect();
     let delta = 0;
