@@ -100,44 +100,58 @@
   sections.forEach(countFor);
 })();
 
-// The whole sidebar can be tucked away too, to give the page the full width.
-// A button next to the logo hides it; the menu button at the top of the page
-// brings it back. The choice is remembered in this browser. On a phone the
-// sidebar already slides in and out from the menu button, so none of this
-// applies there.
+// The sidebar as a strip of icons, to give the page more room: the button in the
+// top bar, or the [ key. Same storage key as the workspace (ws/staff.js), so one
+// choice covers both. On a phone the sidebar slides in from the menu button
+// instead (admin.js opens it), so folding doesn't apply there.
 (function () {
   'use strict';
+  var root = document.documentElement;
   var app = document.getElementById('app');
-  var hideBtn = document.getElementById('sideHide');
-  var menuBtn = document.getElementById('sideToggle');
-  if (!app || !hideBtn || !menuBtn) return;
-  var KEY = 'ccAdminSideHidden';
-  var wide = window.matchMedia ? window.matchMedia('(min-width: 861px)') : { matches: true };
+  var fold = document.getElementById('sideFold');
+  var menu = document.getElementById('sideToggle');
+  var nav = document.getElementById('sideNav');
+  if (!app || !fold || !menu) return;
+  var KEY = 'cc-staff-side', OLD = 'ccAdminSideHidden';   // OLD: the earlier "hide the menu" choice
 
-  function remembered() { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
-  function remember(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) { /* private window: not remembered */ } }
-
-  function paint(hidden) {
-    app.classList.toggle('side-collapsed', hidden);
-    menuBtn.setAttribute('aria-label', hidden ? 'Show menu' : 'Menu');
-    menuBtn.title = hidden ? 'Show menu' : '';
+  function paint(min) {
+    root.classList.toggle('side-min', min);
+    var label = min ? 'Show sidebar labels' : 'Collapse sidebar';
+    fold.setAttribute('aria-expanded', String(!min));
+    fold.setAttribute('aria-label', label);
+    fold.title = label + '  [';
   }
-  paint(remembered());
+  var min = false;
+  try {
+    var v = localStorage.getItem(KEY);
+    min = v === null ? localStorage.getItem(OLD) === '1' : v === '1';
+  } catch (e) { /* storage blocked: start open */ }
+  paint(min);
 
-  hideBtn.addEventListener('click', function () {
-    paint(true);
-    remember(true);
-    menuBtn.focus();                      // the sidebar is gone; keep the keyboard somewhere visible
+  function toggle() {
+    min = !root.classList.contains('side-min');
+    paint(min);
+    try { localStorage.setItem(KEY, min ? '1' : ''); } catch (e) { /* this visit only */ }
+  }
+  fold.addEventListener('click', toggle);
+
+  menu.addEventListener('click', function () {
+    var a = app.classList.contains('side-open') && (nav.querySelector('a.active') || nav.querySelector('a'));
+    if (a) a.focus();
   });
+  // choosing the page you're already on should still put the menu away
+  nav.addEventListener('click', function (e) { if (e.target.closest('a')) app.classList.remove('side-open'); });
 
-  // admin.js uses the same button to slide the menu in on a phone. On a wide screen,
-  // while the sidebar is hidden, it brings the sidebar back instead.
-  document.addEventListener('click', function (e) {
-    if (!wide.matches || !app.classList.contains('side-collapsed')) return;
-    if (!e.target.closest || !e.target.closest('#sideToggle')) return;
-    e.stopPropagation();
-    paint(false);
-    remember(false);
-    hideBtn.focus();
-  }, true);
+  // shortcuts: / or Ctrl/Cmd+K goes to the page's search box, [ folds the sidebar
+  document.addEventListener('keydown', function (e) {
+    if (app.hidden || e.altKey) return;
+    if (e.key === 'Escape' && app.classList.contains('side-open')) { app.classList.remove('side-open'); menu.focus(); return; }
+    if (document.querySelector('.tour-layer,.dc-modal,.dc-panel.open,.rp-overlay,.ask')) return;
+    var mod = e.ctrlKey || e.metaKey;
+    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '') && e.target.type !== 'checkbox';
+    if ((mod && e.key.toLowerCase() === 'k') || (!mod && !typing && e.key === '/')) {
+      var q = document.querySelector('.inbox-search');
+      if (q) { e.preventDefault(); q.focus(); q.select(); }
+    } else if (!mod && !typing && e.key === '[') toggle();
+  });
 })();
