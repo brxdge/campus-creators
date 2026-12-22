@@ -7,6 +7,7 @@
 //   workspace/db.js        the SQLite tables
 //   workspace/portal.js    ambassador + brand accounts, uploads, brand review, threads
 //   workspace/campaigns.js campaigns, creators on them, submissions, internal review
+//   workspace/vault.js     the passwords staff sent brands, encrypted, so they can be sent again
 //   workspace/files.js     content kept on the server's own disk (the Drive fallback)
 //   workspace/drive.js     optional Google Drive storage
 //   workspace/staff.js     staff logins (bearer tokens), team, inbox
@@ -37,7 +38,8 @@ module.exports = function workspace(opts = {}) {
     ? ({ to, subject, text }) => (to ? opts.mailer.sendOutreach({ to, subject, text }) : opts.mailer.notifyStaff(subject, text))
     : null;
 
-  require('./portal')(router, { db, requireAuth: staff.requireAuth, sendEmail, roster, reports: reports.store, messageList: staff.messageList });
+  const vault = require('./vault')(opts.secret);
+  require('./portal')(router, { db, vault, requireAuth: staff.requireAuth, sendEmail, roster, reports: reports.store, messageList: staff.messageList });
   require('./campaigns')(router, { db, requireAuth: staff.requireAuth, roster, reports: reports.store });
   reports.routes(router, { db, requireAuth: staff.requireAuth, roster });
   router.requireAuth = staff.requireAuth;

@@ -38,7 +38,7 @@ By default on the server's disk, in `DATA_DIR/submissions`, served only through 
 ## Accounts and passwords
 
 * Ambassadors sign up themselves and wait as **pending** until staff approve them; staff can also add an ambassador directly and pass on the one-time password shown.
-* Brand logins are made by staff only.
+* Brand logins are made by staff only. **Show password** on a brand's card brings back the password staff sent, so it can be sent again. It is kept encrypted with `SESSION_SECRET`, and deleted as soon as the brand chooses its own password (which nobody can see). Without `SESSION_SECRET` nothing is kept; if it changes, use New password.
 * Forgot password sends a one-hour reset link by email. Staff can always set a new temporary password from the person's drawer.
 * Ambassador and brand sessions last 30 days and survive a redeploy (only a hash of each token is stored). Staff sessions last 24 hours.
 

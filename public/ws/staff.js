@@ -350,9 +350,9 @@
       const cards = shown.map((b) => `
         <article class="cc ${b.active ? '' : 'off'}">
           <div class="tp"><div class="who">${av(b.brandName, '', 'l sq')}<div><h3>${esc(b.brandName)}</h3><small>${esc(b.contactName || 'No contact name')}</small></div></div>${b.active ? '<span class="ch g">Active</span>' : '<span class="ch n">Turned off</span>'}</div>
-          <div class="meta">${esc(b.email)}</div>
+          <div class="meta">${esc(b.email)}${b.hasPassword ? '' : '<br>No saved password to show'}</div>
           <div class="nums"><div><b>${bCamps(b).length}</b>${bCamps(b).length === 1 ? 'Campaign' : 'Campaigns'}</div><div><b>${b.lastLoginAt ? esc(date(b.lastLoginAt, false)) : '—'}</b>Last sign-in</div><div><b>${esc(date(b.createdAt, false))}</b>Added</div></div>
-          <div class="acts"><button class="btn sm" type="button" data-act="brand-edit" data-id="${b.id}">Edit</button><button class="btn sm" type="button" data-act="brand-pw" data-id="${b.id}">New password</button><button class="btn sm" type="button" data-act="brand-toggle" data-id="${b.id}">${b.active ? 'Turn off' : 'Turn on'}</button></div>
+          <div class="acts"><button class="btn sm" type="button" data-act="brand-edit" data-id="${b.id}">Edit</button>${b.hasPassword ? `<button class="btn sm" type="button" data-act="brand-show" data-id="${b.id}">Show password</button>` : ''}<button class="btn sm" type="button" data-act="brand-pw" data-id="${b.id}">New password</button><button class="btn sm" type="button" data-act="brand-toggle" data-id="${b.id}">${b.active ? 'Turn off' : 'Turn on'}</button></div>
         </article>`).join('');
       return hello('Brands', ui.q ? `Results for “${esc(ui.q)}”` : 'Logins brand partners use to review their campaigns and open their reports, without a passcode.', btnAdd('brand-dk'))
         + filters('brands', [['all', 'All', list.length], ['active', 'Active', list.filter((b) => b.active).length], ['off', 'Turned off', list.filter((b) => !b.active).length]])
@@ -900,13 +900,17 @@
     try { return await fn(); } finally { if (document.contains(btn)) { btn.disabled = false; btn.textContent = label; } }
   }
 
-  function passwordView(kind, name, email, password, heading) {
+  function passwordView(kind, name, email, password, heading, o = {}) { // o.saved: it can be opened again later; o.again: this is that
     const path = kind === 'brand' ? '/signin/brand' : kind === 'staff' ? '/signin/staff' : '/signin/talent';
     const label = kind === 'staff' ? 'Username' : 'Email';
-    const msg = `Hi ${firstName(name) || 'there'}, your Campus Creators ${kind === 'brand' ? 'brand' : kind === 'staff' ? 'staff' : 'talent'} login is ready.\n\nSign in: ${ORIGIN}${path}\n${label}: ${email}\nPassword: ${password}\n\n${kind === 'staff' ? 'Change your password in the admin site under Admin Profile.' : 'You can change your password after you sign in.'}`;
+    const msg = `Hi ${firstName(name) || 'there'}, ${o.again ? 'here is ' : ''}your Campus Creators ${kind === 'brand' ? 'brand' : kind === 'staff' ? 'staff' : 'talent'} login ${o.again ? 'again' : 'is ready'}.\n\nSign in: ${ORIGIN}${path}\n${label}: ${email}\nPassword: ${password}\n\n${kind === 'staff' ? 'Change your password in the admin site under Admin Profile.' : 'You can change your password after you sign in.'}`;
     ui.drawer = { type: 'secret' };
-    showDrawer(drawerHtml(heading, `Send these to ${esc(name)}. The password is shown only this once.`,
-      `<div class="secret">Sign in at <b>${esc(ORIGIN + path)}</b><br>${label} <b>${esc(email)}</b><br>Password <code>${esc(password)}</code></div><p class="note">Copy the message below and send it however you usually reach them. If it gets lost, use New password to make another one.</p><textarea id="secretMsg" readonly hidden>${esc(msg)}</textarea>`,
+    const once = o.saved ? '' : ' The password is shown only this once.';
+    const tip = o.saved
+      ? 'Copy the message and send it however you usually reach them. You can come back to it with Show password on their card, until they choose a password of their own.'
+      : 'Copy the message below and send it however you usually reach them. If it gets lost, use New password to make another one.';
+    showDrawer(drawerHtml(heading, `Send these to ${esc(name)}.${once}`,
+      `<div class="secret">Sign in at <b>${esc(ORIGIN + path)}</b><br>${label} <b>${esc(email)}</b><br>Password <code>${esc(password)}</code></div><p class="note">${tip}</p><textarea id="secretMsg" readonly hidden>${esc(msg)}</textarea>`,
       `<button class="btn" type="button" data-act="copy-secret">Copy message</button><button class="btn dk" type="button" data-act="close">Done</button>`));
   }
 
@@ -2178,8 +2182,16 @@
       if (!b || !confirm(`Make a new password for ${b.brandName}? The old one stops working and they are signed out everywhere.`)) return;
       await busy(t, async () => {
         const r = await api(`/api/admin/brand-accounts/${b.id}`, { method: 'POST', body: { resetPassword: true } });
-        passwordView('brand', b.contactName || b.brandName, b.email, r.password, 'New password');
+        passwordView('brand', b.contactName || b.brandName, b.email, r.password, 'New password', { saved: r.saved });
         await refresh();
+      });
+    },
+    async 'brand-show'(t) {
+      const b = D.brands.find((x) => x.id === Number(t.dataset.id));
+      if (!b) return;
+      await busy(t, async () => {
+        const r = await api(`/api/admin/brand-accounts/${b.id}/password`);
+        passwordView('brand', b.contactName || b.brandName, b.email, r.password, 'Login details', { saved: true, again: true });
       });
     },
     async 'brand-toggle'(t) {
@@ -2419,7 +2431,7 @@
           } else {
             const r = await api('/api/admin/brand-accounts', { method: 'POST', body });
             await refresh();
-            passwordView('brand', body.contactName || body.brandName, body.email.toLowerCase(), r.password, 'Brand login created');
+            passwordView('brand', body.contactName || body.brandName, body.email.toLowerCase(), r.password, 'Brand login created', { saved: r.saved });
           }
         } else if (form.classList.contains('sub-ask')) {
           const note = val('note');

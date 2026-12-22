@@ -53,7 +53,7 @@ setInterval(() => {
   for (const [k, list] of hits) if (!list.some((t) => now - t < 60 * 60 * 1000)) hits.delete(k);
 }, 10 * 60 * 1000).unref();
 
-module.exports = function registerPortal(app, { db, requireAuth, sendEmail, roster, reports, messageList }) {
+module.exports = function registerPortal(app, { db, vault, requireAuth, sendEmail, roster, reports, messageList }) {
   const q = {
     talentByEmail: db.prepare(`SELECT * FROM talent_accounts WHERE email = ?`),
     talentById: db.prepare(`SELECT * FROM talent_accounts WHERE id = ?`),
@@ -338,6 +338,8 @@ module.exports = function registerPortal(app, { db, requireAuth, sendEmail, rost
     res.json(generic);
   });
 
+  // a password the brand picked is theirs alone: drop the one staff sent, it no longer works
+  const forgetSent = db.prepare(`UPDATE brand_accounts SET sentPassword = '' WHERE id = ?`);
   app.post('/api/portal/reset', (req, res) => {
     if (limited(req, 'reset', 10, 15 * 60 * 1000)) return res.status(429).json({ error: 'Too many attempts. Try again in a few minutes.' });
     const token = clean(req.body && req.body.token, 200);
@@ -346,6 +348,7 @@ module.exports = function registerPortal(app, { db, requireAuth, sendEmail, rost
     const pwErr = checkPassword(req.body.password);
     if (pwErr) return res.status(400).json({ error: pwErr, field: 'password' });
     db.prepare(`UPDATE ${table(row.kind)} SET passwordHash = ?, passwordChangedAt = ? WHERE id = ?`).run(bcrypt.hashSync(req.body.password, 12), nowIso(), row.accountId);
+    if (row.kind === 'brand') forgetSent.run(row.accountId);
     db.prepare(`DELETE FROM password_resets WHERE tokenHash = ?`).run(row.tokenHash);
     q.deleteAccountSessions.run(row.kind, row.accountId); // sign out everywhere
     res.json({ ok: true, kind: row.kind });
@@ -875,6 +878,7 @@ module.exports = function registerPortal(app, { db, requireAuth, sendEmail, rost
       const pwErr = checkPassword(newPassword);
       if (pwErr) return res.status(400).json({ error: pwErr, field: 'newPassword' });
       db.prepare(`UPDATE ${table(kind)} SET passwordHash = ?, passwordChangedAt = ? WHERE id = ?`).run(bcrypt.hashSync(newPassword, 12), nowIso(), req.account.id);
+      if (kind === 'brand') forgetSent.run(req.account.id);
       // keep this device signed in, sign out every other one
       db.prepare(`DELETE FROM portal_sessions WHERE kind = ? AND accountId = ? AND tokenHash != ?`).run(kind, req.account.id, req.portalTokenHash);
       res.json({ ok: true });
@@ -889,8 +893,8 @@ module.exports = function registerPortal(app, { db, requireAuth, sendEmail, rost
   // Everything the Campaign Workspace (staff.html) shows, in one request.
   app.get('/api/staff/workspace', requireAuth, (req, res) => {
     const talents = db.prepare(`SELECT id, email, name, platform, handle, niche, status, talent_id, createdAt, lastLoginAt, mediaKitRequestedAt FROM talent_accounts ORDER BY id DESC`).all();
-    const brands = db.prepare(`SELECT id, email, contactName, brandName, reportIds, campaignIds, active, createdAt, lastLoginAt FROM brand_accounts ORDER BY brandName COLLATE NOCASE`).all()
-      .map((b) => ({ ...b, reportIds: jsonList(b.reportIds), campaignIds: campaignIdsOf(b), active: !!b.active }));
+    const brands = db.prepare(`SELECT id, email, contactName, brandName, reportIds, campaignIds, active, createdAt, lastLoginAt, sentPassword FROM brand_accounts ORDER BY brandName COLLATE NOCASE`).all()
+      .map(({ sentPassword, ...b }) => ({ ...b, hasPassword: vault.open(sentPassword, b.id) !== null, reportIds: jsonList(b.reportIds), campaignIds: campaignIdsOf(b), active: !!b.active }));
     const reportRows = reports.list().map((r) => {
       const creators = r.creators || [];
       return {
@@ -998,6 +1002,19 @@ module.exports = function registerPortal(app, { db, requireAuth, sendEmail, rost
     return ids.filter((id) => known.get(id));
   }
 
+  const keepSent = (id, password) => {
+    db.prepare(`UPDATE brand_accounts SET sentPassword = ? WHERE id = ?`).run(vault.seal(password, id), id);
+    return vault.enabled;
+  };
+  // The password staff sent, to send it again. Asked for one login at a time, never part of a list.
+  app.get('/api/admin/brand-accounts/:id/password', requireAuth, (req, res) => {
+    const a = q.brandById.get(req.params.id);
+    if (!a) return res.status(404).json({ error: 'Brand login not found' });
+    const password = vault.open(a.sentPassword, a.id);
+    if (password === null) return res.status(404).json({ error: 'There is no saved password for this brand. Use New password to make one.' });
+    res.json({ password });
+  });
+
   app.post('/api/admin/brand-accounts', requireAuth, (req, res) => {
     const b = req.body || {};
     const email = normEmail(b.email);
@@ -1011,9 +1028,9 @@ module.exports = function registerPortal(app, { db, requireAuth, sendEmail, rost
     if (pwErr) return res.status(400).json({ error: pwErr });
     const ids = Array.isArray(b.reportIds) ? b.reportIds.map(String) : [];
     const campaignIds = pickCampaigns(b.campaignIds) || [];
-    db.prepare(`INSERT INTO brand_accounts (email, passwordHash, contactName, brandName, reportIds, campaignIds, active, createdAt) VALUES (?, ?, ?, ?, ?, ?, 1, ?)`)
+    const made = db.prepare(`INSERT INTO brand_accounts (email, passwordHash, contactName, brandName, reportIds, campaignIds, active, createdAt) VALUES (?, ?, ?, ?, ?, ?, 1, ?)`)
       .run(email, bcrypt.hashSync(password, 12), contactName, brandName, JSON.stringify(ids), JSON.stringify(campaignIds), nowIso());
-    res.json({ ok: true, password });
+    res.json({ ok: true, password, saved: keepSent(Number(made.lastInsertRowid), password) });
   });
 
   app.post('/api/admin/brand-accounts/:id', requireAuth, (req, res) => {
@@ -1034,13 +1051,14 @@ module.exports = function registerPortal(app, { db, requireAuth, sendEmail, rost
     db.prepare(`UPDATE brand_accounts SET email = ?, contactName = ?, brandName = ?, reportIds = ?, campaignIds = ?, active = ? WHERE id = ?`)
       .run(email, contactName, brandName, JSON.stringify(ids), JSON.stringify(campaignIds), active, a.id);
     if (!active) q.deleteAccountSessions.run('brand', a.id);
-    let password;
+    let password, saved;
     if (b.resetPassword) {
       password = tempPassword();
       db.prepare(`UPDATE brand_accounts SET passwordHash = ?, passwordChangedAt = ? WHERE id = ?`).run(bcrypt.hashSync(password, 12), nowIso(), a.id);
+      saved = keepSent(a.id, password);
       q.deleteAccountSessions.run('brand', a.id);
     }
-    res.json({ ok: true, password });
+    res.json({ ok: true, password, saved });
   });
 
   app.delete('/api/admin/brand-accounts/:id', requireAuth, (req, res) => {
