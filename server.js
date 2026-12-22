@@ -440,6 +440,7 @@ try {
     submissionsApi: submissionsRouter.api,
     mailer,
     passcode: ADMIN_PASSCODE,
+    secret: process.env.SESSION_SECRET || '',   // the made-up fallback changes on every restart, so it can't keep anything
     isAdmin: (req) => !!ADMIN_PASSCODE && validToken(req.signedCookies[COOKIE]),
   });
   app.use(ws);

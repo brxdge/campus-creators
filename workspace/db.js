@@ -119,6 +119,10 @@ function open(dataDir) {
       createdAt   TEXT NOT NULL
     );
   `);
+  // added later: the password staff last sent this brand, encrypted (vault.js); '' when there is none to show
+  if (!db.prepare('PRAGMA table_info(brand_accounts)').all().some((c) => c.name === 'sentPassword')) {
+    db.exec(`ALTER TABLE brand_accounts ADD COLUMN sentPassword TEXT NOT NULL DEFAULT ''`);
+  }
   // brxdge-style helper: db.transaction(fn) returns a function that runs fn inside BEGIN/COMMIT
   db.transaction = (fn) => (...args) => {
     db.exec('BEGIN');
