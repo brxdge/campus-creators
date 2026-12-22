@@ -31,7 +31,7 @@
     choose: ['Bridging brands<br><span>and campuses.</span>', 'One place for Campus Creators ambassadors, brand partners and the team behind them.'],
     talent: ['Welcome back,<br><span>ambassador.</span>', 'See where your application stands and the campaigns you are part of.'],
     signup: ['Build a career,<br><span>not just a following.</span>', 'Create your account and tell us about your channels. The Campus Creators team reviews every application personally.'],
-    brand: ['From brief<br><span>to results.</span>', 'Review your campaigns, follow their progress and open the reports: every creator, every post and live performance.'],
+    brand: ['From brief<br><span>to results.</span>', 'Everything about your campaigns on campus, from the first plan to the final numbers.'],
     staff: ['Behind<br><span>the campus.</span>', 'Sign in to manage ambassadors, brands, campaigns and reports.'],
     reset: ['Back in<br><span>a minute.</span>', 'Choose a new password and you will be signed out everywhere else.'],
   };
@@ -75,7 +75,15 @@
     return `<div class="others">${links.map(([k, l]) => `<a href="/signin/${k}">${l}</a>`).join('')}</div>`;
   };
 
+  // the panel behind the words: the wall of videos for ambassadors, the logo's star for everyone else but brands
+  const WALL = `<div class="wall">${`<div>${'<i></i>'.repeat(6)}</div>`.repeat(4)}</div><div class="wall-fade"></div>`;
+  const STAR = '<svg class="star" viewBox="0 0 100 100"><path d="M50 0C53 36 64 47 100 50 64 53 53 64 50 100 47 64 36 53 0 50 36 47 47 36 50 0Z"/></svg>';
+  let artKey = '';
   function setArt(key) {
+    if (key === artKey) return; // already up: don't restart the wall
+    artKey = key;
+    document.documentElement.dataset.view = key;
+    $('#deco').innerHTML = key === 'talent' || key === 'signup' ? WALL : STAR;
     $('#artTitle').innerHTML = ART[key][0];
     $('#artText').textContent = ART[key][1];
   }
@@ -129,9 +137,8 @@
     document.title = `${label} sign in | Campus Creators`;
     const staff = kind === 'staff';
     view.innerHTML = `
-      <span class="kind">${icon(kind)} ${label}</span>
-      <h2 class="disp">${staff ? 'Team sign in' : 'Welcome back'}</h2>
-      <p class="lead">${kind === 'talent' ? 'Sign in to your ambassador account.' : kind === 'brand' ? 'Sign in to review your campaigns and open their reports. Your login is set up by your Campus Creators manager.' : 'Use your team username and password. With the admin passcode, type admin (or leave the username empty).'}</p>
+      <h2 class="disp">${{ talent: 'Ambassador sign in', brand: 'Brand sign in', staff: 'Team sign in' }[kind]}</h2>
+      <p class="lead">${kind === 'talent' ? 'See your campaigns, send content and read feedback.' : kind === 'brand' ? 'Use the login your Campus Creators manager set up for you.' : 'Use your team username and password. With the admin passcode, type admin (or leave the username empty).'}</p>
       <form id="form" novalidate>
         ${alertBox}
         ${staff
@@ -371,15 +378,18 @@
     const forgot = location.hash === '#forgot';
     if (path === '/signin/talent' || path === '/signin/brand') {
       const kind = path.endsWith('brand') ? 'brand' : 'talent';
+      setArt(kind); // before the session check, so the right panel shows straight away
       if (forgot) return forgotView(kind);
       if (await alreadySignedIn(kind)) return location.replace('/account');
       return signinView(kind);
     }
     if (path === '/signin/staff') {
+      setArt('staff');
       if (await staffSignedIn()) return location.replace(staffHome());
       return signinView('staff');
     }
     if (path === '/signup') {
+      setArt('signup');
       if (await alreadySignedIn('talent')) return location.replace('/account');
       return signupView();
     }
