@@ -171,7 +171,7 @@
   const lnk = (p, t = 'View all') => `<button class="lnk" type="button" data-page="${p}">${t} ${ico('ar')}</button>`;
   const hello = (t, s, btns = '') => `<div class="hello"><div><h1 class="disp">${t}</h1><p>${s}</p></div>${btns ? `<div class="btns">${btns}</div>` : ''}</div>`;
   function kpis(list) {
-    return `<div class="kpis" style="--k:${list.length}">${list.map((k) => `<button type="button" class="kpi ${k.warn ? 'warn' : k.dwarn ? 'dwarn' : ''}" ${k.go ? `data-go="${k.go}"` : `data-page="${k.p}"`}><span class="t"><span>${k.l}</span><span class="ic">${ico(k.i)}</span></span><b${typeof k.v === 'number' ? ` data-n="${k.v}"` : ''}>${k.v}</b><span class="d">${k.d}</span></button>`).join('')}</div>`;
+    return `<div class="kpis" style="--k:${list.length}">${list.map((k) => `<button type="button" class="kpi ${k.warn ? 'warn' : k.dwarn ? 'dwarn' : ''}" ${k.go ? `data-go="${k.go}"` : `data-page="${k.p}"`}><span class="t"><span>${k.l}</span><span class="ic">${ico(k.i)}</span></span><b>${k.v}</b><span class="d">${k.d}</span></button>`).join('')}</div>`;
   }
   function filters(key, opts) {
     return `<div class="filters" role="group" aria-label="Filter">${opts.map(([k, l, n]) => `<button type="button" class="${ui.f[key] === k ? 'on' : ''}" data-f="${key}:${k}" aria-pressed="${ui.f[key] === k}">${l}<em>${n}</em></button>`).join('')}</div>`;
@@ -241,7 +241,7 @@
     D.campaigns.filter((c) => LIVE.includes(c.status)).forEach((c) => {
       const n = daysLeft(c.deadline);
       if (n === null || n > 2) return;
-      put({ k: 'brands', sev: n < 0 ? 2 : 1, t: ts(c.deadline), ic: 'wa', tone: 'r', title: `<span class="hi">${esc(c.name)}</span> ${n < 0 ? `is ${plural(-n, 'day')} past its deadline` : n === 0 ? 'is due today' : `is due in ${plural(n, 'day')}`}`, sub: `${esc(c.brandName)} · ${esc(fmtDay(c.deadline, false))}`, attrs: `data-camp="${c.id}"` });
+      put({ k: 'brands', due: true, sev: n < 0 ? 2 : 1, t: ts(c.deadline), ic: 'wa', tone: 'r', title: `<span class="hi">${esc(c.name)}</span> ${n < 0 ? `is ${plural(-n, 'day')} past its deadline` : n === 0 ? 'is due today' : `is due in ${plural(n, 'day')}`}`, sub: `${esc(c.brandName)} · ${esc(fmtDay(c.deadline, false))}`, attrs: `data-camp="${c.id}"` });
     });
     return out.sort((a, b) => b.sev - a.sev || a.t - b.t);
   }
@@ -265,13 +265,14 @@
       const approvedMonth = clItems().filter(({ s }) => s.client.status === 'approved' && Date.now() - ts(s.client.decidedAt) < 30 * DAY).length;
 
       let h = `<div class="ovx">`;
+      const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
       h += hello(`${greet()}, ${esc(D.me)}`,
-        queue.length ? `${plural(queue.length, 'thing')} waiting on you${urgent ? `, ${urgent} of them urgent` : ''}. Start with the list below.` : 'You are all caught up. Nothing is waiting on you right now.',
-        `${btnAdd('campaign')}<button class="btn" type="button" data-act="creator-add">+ Add creator</button>`);
+        `${today} · ${queue.length ? `${plural(queue.length, 'thing')} waiting on you${urgent ? `, ${urgent} of them urgent` : ''}` : 'Nothing is waiting on you'}`,
+        `<button class="btn" type="button" data-act="creator-add">+ Add creator</button>${btnAdd('campaign')}`);
       h += kpis([
         { l: 'Needs attention', v: queue.length, d: urgent ? `${urgent} urgent` : queue.length ? 'Nothing overdue' : 'All caught up', i: 'wa', warn: urgent > 0, go: 'ov-queue' },
         { l: 'Live campaigns', v: live.length, d: overdue ? `${overdue} past the deadline` : dueWeek ? `${dueWeek} due in the next 7 days` : plural(drafts, 'draft'), i: 'cp', dwarn: overdue > 0, p: 'campaigns' },
-        { l: 'To review', v: D.toReview.length, d: brandWaiting ? `${brandWaiting} more waiting on brands` : 'Content from creators', i: 'rv', p: 'reviews' },
+        { l: 'To review', v: D.toReview.length, d: brandWaiting ? `${brandWaiting} waiting on brands` : 'Content from creators', i: 'rv', p: 'reviews' },
         { l: 'Brand approved', v: approvedMonth, d: 'Pieces, last 30 days', i: 'ca', p: 'approvals' },
         { l: 'Creators and pages', v: D.roster.length, d: `${approved.length} logins · ${fmtNum(totalReach)} reach`, i: 'cr', p: 'creators' },
         { l: 'Brand logins', v: activeBrands.length, d: `${brandsMonth} signed in this month`, i: 'br', p: 'brands' },
@@ -284,10 +285,13 @@
       const shown = queue.filter((i) => f === 'all' || i.k === f);
       const LIMIT = 7;
       const vis = ui.ovAll ? shown : shown.slice(0, LIMIT);
-      const rows = vis.map((i) => `<div class="row ax${i.sev === 2 ? ' urgent' : ''}" ${i.attrs} role="button" tabindex="0"><span class="axi ${i.tone}">${ico(i.ic)}</span><div class="info"><b>${i.title}</b><small>${i.sub}</small></div>${i.acts || `<span class="ago">${esc(ago(i.t))}</span>`}</div>`).join('');
+      const qRow = (i) => `<div class="row ax" ${i.attrs} role="button" tabindex="0"><span class="axi ${i.tone}">${ico(i.ic)}</span><div class="info"><b>${i.title}</b><small>${i.sub}</small></div>${i.acts || (i.due ? '' : `<span class="ago">${esc(ago(i.t))}</span>`)}</div>`;
+      // the list is already sorted, so the urgent ones come first
+      const qGroup = (label, cls, has) => { const list = vis.filter(has); return list.length ? `<div class="qh ${cls}">${label} <em>${shown.filter(has).length}</em></div>${list.map(qRow).join('')}` : ''; };
+      const rows = qGroup('Urgent', 'r', (i) => i.sev === 2) + qGroup('Next', '', (i) => i.sev !== 2);
       const more = shown.length > LIMIT ? `<div class="ovmore"><button class="btn sm" type="button" data-act="ov-more">${ui.ovAll ? 'Show fewer' : `Show ${shown.length - LIMIT} more`}</button></div>` : '';
       const allClear = `<div class="empty ok">${ico('ok', '')}<b>You are all caught up</b>No sign-ups, submissions, brand answers or messages are waiting for you.</div>`;
-      const qCard = `<section class="card" id="ov-queue" style="order:1"><header><div><h3>Needs your attention</h3><p>${queue.length ? 'Most urgent first' : 'Nothing is waiting'}</p></div>${queue.length ? `<span class="ch ${urgent ? 'r' : 'b'}">${queue.length} open</span>` : ''}</header>${chips ? `<div class="ovtools">${chips}</div>` : ''}${rows ? rows + more : allClear}</section>`;
+      const qCard = `<section class="card" id="ov-queue" style="order:1"><header><div><h3>Needs your attention</h3>${queue.length ? '' : '<p>Nothing is waiting</p>'}</div>${queue.length ? `<span class="muted">${queue.length} open</span>` : ''}</header>${chips ? `<div class="ovtools">${chips}</div>` : ''}${rows ? rows + more : allClear}</section>`;
 
       // 2. where every piece of content stands
       const stage = (x) => {
@@ -319,10 +323,10 @@
       const health = live.slice().sort((a, b) => risk(a) - risk(b) || a.name.localeCompare(b.name)).slice(0, 6).map((c) => {
         const [due, late] = dueText(c), tt = cTot(c);
         const flags = `${askMark(c)}${subMark(c)}${reviewMark(c)}`;
-        return `<div class="row" data-camp="${c.id}" role="button" tabindex="0">${blogo(c.brandName)}<div class="info"><b>${esc(c.name)}</b><small>${esc(c.brandName)}${c.deadline ? ` · ${esc(fmtDay(c.deadline, false))} · <span class="${late}">${due}</span>` : ''}</small>${flags ? `<div class="flags">${flags}</div>` : ''}</div><div class="hl">${pbar(tt.a, c.deliverables, 'g', 'Approved')}</div>${cchip(c.status)}</div>`;
+        return `<div class="row" data-camp="${c.id}" role="button" tabindex="0">${blogo(c.brandName)}<div class="info"><b>${esc(c.name)}</b><small>${esc(c.brandName)}${c.deadline ? ` · ${esc(fmtDay(c.deadline, false))} · <span class="${late}">${due}</span>` : ''}</small>${flags ? `<div class="flags">${flags}</div>` : ''}</div><div class="hl">${pbar(tt.a, c.deliverables, 'g', 'Approved')}</div><div class="cst">${cchip(c.status)}</div></div>`;
       }).join('');
       const liveCard = card('Live campaigns', 'Soonest deadline first, with progress', health || empty(D.campaigns.length ? 'No live campaigns' : 'No campaigns yet', D.campaigns.length ? 'Campaigns set to Active, In review or Wrapping up show here.' : 'Start one with Add campaign.', 'cp'), D.campaigns.length ? lnk('campaigns') : '');
-      const actCard = card('Activity', 'Latest across Campus Creators', activity());
+      const actCard = card('Activity', `This week: ${plural(D.talents.filter((a) => Date.now() - ts(a.createdAt) < 7 * DAY).length, 'ambassador sign-up')}, ${plural(recentMessages().length, 'message')}`, activity());
       // two columns on a wide screen; on a phone one list in the order that matters
       h += `<div class="cols ov"><div class="stk">${qCard}${ord(liveCard, 3)}${ord(talentCard, 5)}</div><div class="stk">${ord(contentCard, 2)}${ord(actCard, 4)}</div></div>`;
       return h + '</div>';
@@ -389,8 +393,8 @@
       const sub = !every.length ? 'Everything creators send you shows up here, to check against the brief before it counts.'
         : waiting ? `${plural(waiting, 'submission')} waiting. Check each one against the brief before it counts.` : 'Nothing waiting. You are all caught up.';
       const tools = toolbar(camps.length > 1 ? `<select id="rvc" aria-label="Show submissions for">${[['all', 'All campaigns'], ...camps.map((c) => [String(c.id), `${c.name} · ${c.brandName}`])].map(([k, l]) => `<option value="${esc(k)}" ${ui.rc === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '', every);
-      if (!every.length) return hello('Internal reviews', sub) + stepper('reviews') + `<div class="card empty-state">${ico('rv')}<b>No submissions yet</b><p>When a creator sends a video, photo or link from their account, it lands here as “Not started”.</p></div>`;
-      return hello('Internal reviews', sub) + stepper('reviews') + tools + `<div class="rvboard">${RV_COLS.map(([k, l, tone]) => {
+      if (!every.length) return hello('Internal reviews', sub) + `<div class="rvbar">${stepper('reviews')}</div>` + `<div class="card empty-state">${ico('rv')}<b>No submissions yet</b><p>When a creator sends a video, photo or link from their account, it lands here as “Not started”.</p></div>`;
+      return hello('Internal reviews', sub) + `<div class="rvbar">${stepper('reviews')}${tools}</div>` + `<div class="rvboard">${RV_COLS.map(([k, l, tone]) => {
         const col = items.filter(({ s }) => rvCol(s) === k);
         return `<section class="rvcol" aria-label="${l}"><header><span class="dotc ${tone}"></span><b>${l}</b>${archAll(k === 'ok' ? col : [], 'reviews')}<em>${col.length}</em></header>${col.length ? col.map(rvCard).join('') : '<div class="rvnone">Nothing here</div>'}</section>`;
       }).join('')}</div>`;
@@ -405,8 +409,8 @@
         : open ? `${plural(open, 'submission')} waiting on a brand${late ? `, ${late} overdue` : ''}. Answers are recorded when the brand replies in their login.` : 'No brand is keeping you waiting.';
       const camps = D.campaigns.filter((c) => (c.submissions || []).some((x) => x.client && x.state !== 'replaced'));
       const tools = toolbar(camps.length > 1 ? `<select id="rvc" aria-label="Show submissions for">${[['all', 'All campaigns'], ...camps.map((c) => [String(c.id), `${c.name} · ${c.brandName}`])].map(([k, l]) => `<option value="${esc(k)}" ${ui.rc === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '', every);
-      if (!every.length) return hello('Client approvals', sub) + stepper('approvals') + `<div class="card empty-state">${ico('ca')}<b>Nothing sent to a brand yet</b><p>Approve a submission in Internal reviews, then use “Send to client”. The brand gets an email and answers from their account.</p><button class="btn dk" type="button" data-page="reviews">Go to Internal reviews</button></div>`;
-      return hello('Client approvals', sub) + stepper('approvals') + tools + `<div class="rvboard">${CL_COLS.map(([k, l, tone]) => {
+      if (!every.length) return hello('Client approvals', sub) + `<div class="rvbar">${stepper('approvals')}</div>` + `<div class="card empty-state">${ico('ca')}<b>Nothing sent to a brand yet</b><p>Approve a submission in Internal reviews, then use “Send to client”. The brand gets an email and answers from their account.</p><button class="btn dk" type="button" data-page="reviews">Go to Internal reviews</button></div>`;
+      return hello('Client approvals', sub) + `<div class="rvbar">${stepper('approvals')}${tools}</div>` + `<div class="rvboard">${CL_COLS.map(([k, l, tone]) => {
         const col = items.filter(({ s }) => clCol(s) === k).sort((a, b) => ts(b.s.client.sentAt) - ts(a.s.client.sentAt));
         return `<section class="rvcol" aria-label="${l}"><header><span class="dotc ${tone}"></span><b>${l}</b>${archAll(k === 'ok' ? col : [], 'approvals')}<em>${col.length}</em></header>${col.length ? col.map(clCard).join('') : '<div class="rvnone">Nothing here</div>'}</section>`;
       }).join('')}</div>`;
@@ -479,7 +483,7 @@
       const none = !cr && !br && !rp && !kp;
       return hello('Search', `Results for “${esc(ui.q)}”`)
         + (none ? `<section class="card">${empty('No results', 'Try a name, an email, a brand or a campaign.', 'cr')}</section>`
-          : `<div class="cols">${card('Creators and pages', '', cr || empty('No creators', '', 'cr'), cr ? lnk('creators', 'See all') : '')}<div style="display:grid;gap:18px">${card('Campaigns', '', kp || empty('No campaigns', '', 'cp'))}${card('Brands', '', br || empty('No brands', '', 'br'))}${card('Reports', '', rp || empty('No reports', '', 'rp'))}</div></div>`);
+          : `<div class="cols">${card('Creators and pages', '', cr || empty('No creators', '', 'cr'), cr ? lnk('creators', 'See all') : '')}<div style="display:grid;gap:20px">${card('Campaigns', '', kp || empty('No campaigns', '', 'cp'))}${card('Brands', '', br || empty('No brands', '', 'br'))}${card('Reports', '', rp || empty('No reports', '', 'rp'))}</div></div>`);
     },
   };
 
@@ -536,12 +540,10 @@
       ['Workspace', [['team', 'Team', 'tm']]],
     ];
     const cur = ui.page === 'search' ? '' : ui.page;
-    const item = ([p, l, i, n, hot]) => `<button type="button" class="${cur === p ? 'on' : ''}" data-page="${p}" ${cur === p ? 'aria-current="page"' : ''}>${ico(i)}${l}${n ? `<span class="n ${hot ? 'hot' : ''}">${n}</span>` : ''}</button>`;
+    const item = ([p, l, i, n, hot]) => `<button type="button" class="${cur === p ? 'on' : ''}" data-page="${p}" ${cur === p ? 'aria-current="page"' : ''} title="${l}">${ico(i)}<span class="nt">${l}</span>${n ? `<span class="n ${hot ? 'hot' : ''}">${n}</span>` : ''}</button>`;
     $('#nav').innerHTML = groups.map(([label, list]) => `<div class="ng" ${label ? `role="group" aria-label="${label}"` : ''}>${label ? `<div class="nl" aria-hidden="true">${label}</div>` : ''}${list.map(item).join('')}</div>`).join('');
-    const weekSignups = D.talents.filter((a) => Date.now() - ts(a.createdAt) < 7 * DAY).length;
-    $('#sbox').innerHTML = `<small>This week</small><b>${plural(weekSignups, 'ambassador sign-up')}</b> and <b>${plural(recentMessages().length, 'message')}</b>`;
     $('#me').innerHTML = `${av(D.me, '', 's')}<span>${esc(D.me)}</span>`;
-    $('#crumb').innerHTML = `Campaign workspace / <b>${TITLES[ui.page]}</b>`;
+    $('#crumb').innerHTML = `<span>Workspace / </span><b>${TITLES[ui.page]}</b>`;
     bell();
   }
 
@@ -595,7 +597,7 @@
     const firstTime = d.approved.filter(({ s }) => !s.replaces).length;
     const socials = c.ros ? c.ros.socials.filter((x) => x.platform) : [];
     const meta = [c.ros && c.ros.niche, c.acc && c.acc.niche, indivPlace(c), c.acc ? c.acc.email : c.ros && c.ros.email].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i);
-    const head = `<section class="card indiv-hd"><div class="pad"><div class="who">${av(cName(c), (c.ros && c.ros.photo) || '', 'xl')}<div class="info"><h2 class="disp" style="font-size:30px;text-transform:uppercase">${esc(cName(c))}</h2><p class="muted">${esc(meta.join(' · ') || cSub(c))}</p>${socials.length ? `<div class="chips">${socials.map((x) => `<span class="ch n">${esc(x.platform)}${x.followers ? ` ${esc(x.followers)}` : ''}</span>`).join('')}</div>` : ''}</div>
+    const head = `<section class="card indiv-hd"><div class="pad"><div class="who">${av(cName(c), (c.ros && c.ros.photo) || '', 'xl')}<div class="info"><h2 class="disp" style="font-size:20px">${esc(cName(c))}</h2><p class="muted">${esc(meta.join(' · ') || cSub(c))}</p>${socials.length ? `<div class="chips">${socials.map((x) => `<span class="ch n">${esc(x.platform)}${x.followers ? ` ${esc(x.followers)}` : ''}</span>`).join('')}</div>` : ''}</div>
       <div class="acts noprint"><button class="btn dk sm" type="button" data-act="rp-print">Download PDF</button><button class="btn sm" type="button" data-act="rp-csv">Download CSV</button><button class="btn sm" type="button" data-act="rp-clear">Change</button></div></div>
       <p class="muted" style="font-size:13px;margin-top:10px">Covers ${esc(rangeName)} · made ${esc(date(new Date().toISOString()))}</p></div></section>`;
     const kp = `<div class="kpis" style="--k:5">${[
@@ -606,12 +608,12 @@
       tile('Revision requests', d.revisions.length, d.revisions.length ? 'Changes asked for' : 'None asked', 'un'),
     ].join('')}</div>`;
     const crow = d.camps.map((r) => { const [due, late] = dueText(r.c); return `<tr><td class="lead"><span class="who">${blogo(r.c.brandName)}<span><b>${esc(r.c.name)}</b><small>${esc(r.c.brandName)}</small></span></span></td><td data-l="Status">${esc(CST[r.c.status] ? CST[r.c.status][0] : r.c.status)}</td><td data-l="Sent">${r.sent}</td><td data-l="Approved">${r.ok}</td><td data-l="Revisions">${r.rev}</td><td data-l="Due"><span class="${late}">${r.c.deadline ? esc(due) : '—'}</span></td></tr>`; }).join('');
-    const camps = `<section class="card scroll" style="margin-top:18px"><header><div><h3>Campaigns</h3><p>${plural(d.camps.length, 'campaign')} they are on or have sent content to</p></div></header>${crow
+    const camps = `<section class="card scroll" style="margin-top:20px"><header><div><h3>Campaigns</h3><p>${plural(d.camps.length, 'campaign')} they are on or have sent content to</p></div></header>${crow
       ? `<table class="stack"><thead><tr><th>Campaign</th><th>Status</th><th>Sent</th><th>Approved</th><th>Revisions</th><th>Due</th></tr></thead><tbody>${crow}</tbody></table>`
       : empty('Not on a campaign yet', 'Add them from a campaign’s drawer.', 'cp')}</section>`;
     const rows = d.recent.map(({ c: cp, s: x }) => { const cl = clCol(x); return `<div class="row static"><div class="info"><b>${esc(x.name)}</b><small>${esc(cp.name)} · ${esc(date(x.at, false))} · v${version(cp, x)}</small></div><span class="ch ${CT_INT_TONE[rvCol(x)]}">Internal: ${CT_INT[rvCol(x)]}</span><span class="ch ${cl ? CT_CLI_TONE[cl] : 'n'}">Brand: ${cl ? CT_CLI[cl] : 'Not sent'}</span></div>`; }).join('');
-    const content = `<section class="card" style="margin-top:18px"><header><div><h3>Latest content</h3><p>Their ${Math.min(12, d.recent.length)} most recent pieces, all time</p></div></header>${rows || '<div class="pad muted">Nothing sent yet.</div>'}</section>`;
-    const reps = `<section class="card" style="margin-top:18px"><header><div><h3>In brand reports</h3><p>${plural(d.reps.length, 'report')}</p></div></header>${d.reps.length ? d.reps.map((r) => `<div class="row static"><div class="info"><b>${esc(r.title || r.brandName)}</b><small>${esc(r.brandName)} · updated ${esc(date(r.updatedAt, false))}</small></div></div>`).join('') : '<div class="pad muted">Not in a brand report yet.</div>'}</section>`;
+    const content = `<section class="card" style="margin-top:20px"><header><div><h3>Latest content</h3><p>Their ${Math.min(12, d.recent.length)} most recent pieces, all time</p></div></header>${rows || '<div class="pad muted">Nothing sent yet.</div>'}</section>`;
+    const reps = `<section class="card" style="margin-top:20px"><header><div><h3>In brand reports</h3><p>${plural(d.reps.length, 'report')}</p></div></header>${d.reps.length ? d.reps.map((r) => `<div class="row static"><div class="info"><b>${esc(r.title || r.brandName)}</b><small>${esc(r.brandName)} · updated ${esc(date(r.updatedAt, false))}</small></div></div>`).join('') : '<div class="pad muted">Not in a brand report yet.</div>'}</section>`;
     return search + `<div class="indiv">${head}${kp}${camps}${content}${reps}</div>`;
   }
   function indivCsv() {
@@ -645,7 +647,7 @@
     const hits = D.creators.map((c) => ({ c, s: score(c) })).filter((h) => h.s >= 0).sort((a, b) => a.s - b.s || cName(a.c).localeCompare(cName(b.c))).slice(0, 8);
     box.innerHTML = hits.length
       ? hits.map(({ c }) => `<button type="button" class="ares" data-act="rp-who" data-k="${esc(c.key)}">${av(cName(c), c.ros && c.ros.photo, 's')}<span><b>${esc(cName(c))}</b><small>${esc(cSub(c))}</small></span><em>Report</em></button>`).join('')
-      : '<p class="muted" style="font-size:14px;padding:8px 4px">No one matches that name.</p>';
+      : '<p class="muted" style="padding:8px">No one matches that name.</p>';
     box.hidden = false;
   });
   function perfView() {
@@ -697,7 +699,7 @@
       return `<tr class="click" data-camp="${r.c.id}" tabindex="0"><td class="lead"><span class="who">${blogo(r.c.brandName)}<span><b>${esc(r.c.name)}</b><small>${esc(r.c.brandName)}</small></span></span></td>
         <td data-l="Progress">${pbar(r.tot.a, r.c.deliverables, 'g')}</td><td data-l="Sent">${r.sent}</td><td data-l="Approved">${r.ok}</td><td data-l="Revisions">${r.rev}</td><td data-l="Time to approval">${dur(r.t)}</td><td data-l="Due"><span class="${late}">${r.c.deadline ? esc(due) : '—'}</span></td></tr>`;
     }).join('');
-    h += `<section class="card scroll rpcamp" style="margin-top:18px"><header><div><h3>Campaigns</h3><p>Progress is all-time. The other numbers cover ${rangeName}.</p></div>${lnk('campaigns')}</header>${crow
+    h += `<section class="card scroll rpcamp" style="margin-top:20px"><header><div><h3>Campaigns</h3><p>Progress is all-time. The other numbers cover ${rangeName}.</p></div>${lnk('campaigns')}</header>${crow
       ? `<table class="stack"><thead><tr><th>Campaign</th><th>Progress</th><th>Sent</th><th>Approved</th><th>Revisions</th><th>Time to approval</th><th>Due</th></tr></thead><tbody>${crow}</tbody></table>`
       : empty('No campaigns yet', 'Start one with Add campaign.', 'cp')}</section>`;
 
@@ -746,31 +748,9 @@
     if (ui.q.trim() && ui.page === 'overview') ui.page = 'search';
     if (!ui.q.trim() && ui.page === 'search') ui.page = 'overview';
     nav();
-    const changed = render.last !== ui.page;
-    render.last = ui.page;
-    $('#main').classList.toggle('fresh', changed);
     $('#main').innerHTML = VIEW[ui.page]();
     if (ui.page === 'content') ctPaint();
-    if (changed) countUp($('#main'));
     document.title = `${TITLES[ui.page]} | Campaign Workspace`;
-  }
-
-  // numbers on the tiles count up when you arrive on a page, not on every refresh
-  function countUp(root) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    root.querySelectorAll('[data-n]').forEach((el) => {
-      const end = Number(el.dataset.n);
-      if (!(end > 0)) return;
-      const t0 = performance.now();
-      const step = (now) => {
-        const p = Math.min(1, (now - t0) / 700);
-        el.textContent = Math.round(end * (1 - Math.pow(1 - p, 3)));
-        if (p < 1 && el.isConnected) requestAnimationFrame(step);
-        else el.textContent = end;
-      };
-      el.textContent = 0;
-      requestAnimationFrame(step);
-    });
   }
 
   // the Overview keeps itself fresh while it is open and you are not in the middle of something
@@ -838,6 +818,14 @@
   }
 
   /* ---------- menu + bell ---------- */
+  // the sidebar folded to a strip of icons, remembered in this browser
+  const SIDE_KEY = 'cc-staff-side';
+  function sideMin(min) {
+    document.documentElement.classList.toggle('side-min', min);
+    const b = $('.sidet'), l = min ? 'Show sidebar labels' : 'Collapse sidebar';
+    b.setAttribute('aria-expanded', String(!min)); b.setAttribute('aria-label', l); b.title = `${l}  [`;
+  }
+  try { sideMin(localStorage.getItem(SIDE_KEY) === '1'); } catch (e) { sideMin(false); }
   function closeMenu() { $('#side').classList.remove('open'); $('#scrim').classList.remove('on'); }
   function closeBell() { $('#bpanel').classList.remove('open'); $('.bell').setAttribute('aria-expanded', 'false'); }
 
@@ -928,12 +916,12 @@
     const camps = creatorCamps(c);
     const campSec = `<div class="dsec"><h4>Campaigns <span class="cnt">${camps.length}</span></h4>${camps.length
       ? `<div class="crs">${camps.map((x) => `<div class="crow"><div class="info"><button type="button" class="nm" data-camp="${x.c.id}">${esc(x.c.name)}</button><small>${esc([x.c.brandName, `${x.me.submitted || 0} submitted`, `${x.me.approved || 0} approved`].join(' · '))}</small></div>${cchip(x.c.status)}</div>`).join('')}</div>`
-      : '<p class="muted" style="font-size:14px">Not on any campaign yet. Add them from a campaign’s Creators section.</p>'}</div>`;
+      : '<p class="muted">Not on any campaign yet. Add them from a campaign’s Creators section.</p>'}</div>`;
     const socials = r && r.socials.length ? `<div class="dsec"><h4>Platforms</h4><dl class="facts">${r.socials.map((s) => `<dt>${esc(s.platform || 'Link')}</dt><dd>${safeUrl(s.url) ? `<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener">${esc(s.followers || 'Open profile')}</a>` : esc(s.followers || '—')}</dd>`).join('')}</dl></div>` : '';
     if (!a) {
       showDrawer(drawerHtml(esc(r.name), esc(r.niche || 'Roster profile'),
         `<div class="dsec"><div class="chips" style="margin-bottom:14px">${chip('nologin')}<span class="ch n">${r.hidden ? 'Hidden from site' : 'On the public site'}</span></div><dl class="facts"><dt>Reach</dt><dd>${fmtNum(reach(r))}</dd><dt>Email on file</dt><dd>${esc(r.email || '—')}</dd></dl>${kitLinks}</div>${campSec}${socials}
-         <div class="dsec"><h4>Account</h4><p class="muted" style="font-size:14px">${esc(firstName(r.name))} has a profile but no login yet. Give them one so they can see their profile and campaigns.</p></div>`,
+         <div class="dsec"><h4>Account</h4><p class="muted">${esc(firstName(r.name))} has a profile but no login yet. Give them one so they can see their profile and campaigns.</p></div>`,
         `<button class="btn dk" type="button" data-act="creator-add" data-roster="${esc(r.id)}">Give ${esc(firstName(r.name))} a login</button>`,
         av(r.name, r.photo, 'xl')));
       return;
@@ -1019,7 +1007,7 @@
     const ticked = (c) => (b ? (b.campaignIds || []).includes(c.id) : Number(d.campaign) === c.id);
     const picks = camps.length
       ? `<div class="picks">${camps.map((c) => `<label class="chk"><input type="checkbox" name="campaignIds" value="${c.id}" ${ticked(c) ? 'checked' : ''}><span>${esc(c.name)}<small>${esc([c.brandName, CST[c.status] ? CST[c.status][0] : '', c.deadline ? `due ${fmtDay(c.deadline)}` : '', c.reportId ? 'has a report' : ''].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>`
-      : `<p class="muted" style="font-size:14px">No campaigns yet. Add one on the Campaigns page, then tick it here.</p>`;
+      : `<p class="muted">No campaigns yet. Add one on the Campaigns page, then tick it here.</p>`;
     const direct = b ? D.reports.filter((r) => b.reportIds.includes(r.id)) : [];
     showDrawer(drawerHtml(b ? esc(b.brandName) : 'Add a brand login', b ? esc(b.email) : 'They sign in to review the campaigns you tick and open their reports.',
       `<form class="form" id="brandForm" data-id="${b ? b.id : ''}" novalidate><div class="ferr" hidden></div>
@@ -1054,7 +1042,7 @@
   // brief, review checklist, deadline, owner, platforms, status, and the
   // creators on each with what they've submitted and had approved. Separate
   // from brand reports (the Reports page), though a campaign can link one.
-  const CST = { draft: ['Draft', 'n'], active: ['Active', 'k'], review: ['In review', 'b'], wrapping: ['Wrapping up', 'a'], completed: ['Completed', 'g'] };
+  const CST = { draft: ['Draft', 'n'], active: ['Active', 'g'], review: ['In review', 'b'], wrapping: ['Wrapping up', 'a'], completed: ['Completed', 'k'] };
   const LIVE = ['active', 'review', 'wrapping'];
   const CPLATFORMS = ['TikTok', 'Instagram Reels', 'Instagram Stories', 'Instagram posts', 'YouTube', 'YouTube Shorts', 'Twitch', 'Facebook', 'X / Twitter', 'Snapchat', 'Other'];
   const DEFAULT_REQS = 'Tag the brand and include #ad\n9:16 vertical video\nNo competitor brands visible';
@@ -1097,6 +1085,8 @@
     if (campBrands(c).length && c.status !== 'completed') return '<span class="rvm">Waiting for brand</span>';
     return '';
   }
+  // what a campaign is waiting on: people asking to join, the brand, submissions to review
+  const marks = (c) => { const m = askMark(c) + subMark(c) + reviewMark(c); return m ? `<div class="marks">${m}</div>` : ''; };
   // deadlines are plain dates (2027-01-30): read them as local days, not UTC
   function ymd(d) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
   const fmtDay = (d, year = true) => { const t = ymd(d); return t ? t.toLocaleDateString('en-US', year ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' }) : '—'; };
@@ -1165,7 +1155,7 @@
       <td data-l="Submissions">${pbar(t.s, y, '')}</td>
       <td data-l="Approvals">${pbar(t.a, y, 'g')}</td>
       <td data-l="Deadline">${c.deadline ? `<b class="dd">${esc(fmtDay(c.deadline))}</b><small class="${late}">${due}</small>` : '<span class="muted">—</span>'}</td>
-      <td data-l="Status">${cchip(c.status)}${askMark(c)}${reviewMark(c)}${subMark(c)}</td>
+      <td data-l="Status">${cchip(c.status)}${marks(c)}</td>
       <td class="lead"><div class="acts"><button class="more" type="button" data-act="camp-menu" data-id="${c.id}" aria-label="More for ${esc(c.name)}" aria-haspopup="menu" aria-expanded="false">${ico('mo')}</button></div></td>
     </tr>`;
   }
@@ -1176,7 +1166,7 @@
     return `<article class="cc click" data-camp="${c.id}" tabindex="0" role="button" aria-label="Open ${esc(c.name)}">
       <div class="tp">${cchip(c.status)}<small class="${late || 'muted'}" style="font-size:13px">${c.deadline ? `${esc(fmtDay(c.deadline, false))} · ${due}` : due}</small></div>
       <div class="who">${blogo(c.brandName, '')}<div><h3>${esc(c.name)}</h3><small>${esc([c.brandName, c.platforms.join(', ')].filter(Boolean).join(' · '))}</small></div></div>
-      ${askMark(c)}${reviewMark(c)}${subMark(c)}
+      ${marks(c)}
       <div class="pbs">${pbar(t.s, y, '', 'Submitted')}${pbar(t.a, y, 'g', 'Approved')}</div>
       <div class="nums"><div><b>${c.creators.length}</b>${c.access === 'invite' ? 'Creators' : ACCESS[c.access][0]}</div><div><b>${y || '—'}</b>Deliverables</div><div><b>${esc(c.owner || '—')}</b>Owner</div></div>
       ${cast ? `<div class="cast">${cast}${c.creators.length > 6 ? `<small>+${c.creators.length - 6} more</small>` : ''}</div>` : ''}
@@ -1232,17 +1222,17 @@
         ? `<div class="driverow warn">${ico('dr')}<span><b>No Drive folder yet</b><small>${c.driveError ? 'Google Drive didn’t make it when the campaign was added.' : 'It’s made when the first creator uploads, or you can make it now.'}</small></span><button class="btn sm" type="button" data-act="camp-drive" data-id="${c.id}">Make the folder</button></div>`
         : `<div class="driverow off">${ico('dr')}<span><b>Google Drive isn’t connected</b><small>Creators can upload videos and photos, or send a link. Files are kept on the Campus Creators server for now. Connect Drive to get a folder for each campaign.</small></span></div>`;
     const subsSec = `<div class="dsec" id="subsSec"><h4>Submissions <span class="cnt">${subs.length}</span>${waiting ? `<span class="ch b">${waiting} to review</span>` : ''}</h4>${driveRow}
-        ${subs.length ? `<div class="subs">${subs.map(subRow).join('')}</div>` : `<p class="muted" style="font-size:14px">${LIVE.includes(c.status) ? 'Nothing yet. Creators on it send their content from their account.' : 'Creators can send content once the campaign is live.'}</p>`}
+        ${subs.length ? `<div class="subs">${subs.map(subRow).join('')}</div>` : `<p class="muted">${LIVE.includes(c.status) ? 'Nothing yet. Creators on it send their content from their account.' : 'Creators can send content once the campaign is live.'}</p>`}
        </div>`;
     const revs = (c.brandReviews || []).slice().reverse();
     const rv = (r) => `<div class="rv ${r.state === 'approved' ? 'g' : 'a'}"><span><b>${r.state === 'approved' ? 'Approved' : 'Asked for changes'}</b> · ${esc(r.by)}</span><small>${esc(date(r.at))}</small>${r.note ? `<p>${esc(r.note)}</p>` : ''}</div>`;
     const review = `<div class="dsec"><h4>Brand review</h4>
-        ${revs.length ? rv(revs[0]) : `<p class="muted" style="font-size:14px">${shared.length
+        ${revs.length ? rv(revs[0]) : `<p class="muted">${shared.length
           ? (c.status === 'completed' ? 'The brand didn’t answer before it finished.' : 'Waiting for the brand. They see the plan in their brand login, and can approve it or ask for changes.')
           : 'Share it with a brand login below. They see the brief, checklist, creators and progress, and can approve it or ask for changes.'}</p>`}
         ${revs.length > 1 ? `<details class="rvold"><summary>Earlier answers (${revs.length - 1})</summary>${revs.slice(1).map(rv).join('')}</details>` : ''}
         <p class="lb2">Brand logins that can see it</p>
-        ${shared.length ? `<div class="crs">${shared.map((b) => `<div class="crow">${av(b.brandName, '', 'sq')}<div class="info"><b>${esc(b.brandName)}</b><small>${esc([b.contactName, b.email, b.active ? '' : 'turned off'].filter(Boolean).join(' · '))}</small></div><button class="rm" type="button" data-act="camp-unshare" data-id="${c.id}" data-b="${b.id}" aria-label="Stop sharing with ${esc(b.contactName || b.email)} at ${esc(b.brandName)}">${ico('x')}</button></div>`).join('')}</div>` : '<p class="muted" style="font-size:14px">None yet.</p>'}
+        ${shared.length ? `<div class="crs">${shared.map((b) => `<div class="crow">${av(b.brandName, '', 'sq')}<div class="info"><b>${esc(b.brandName)}</b><small>${esc([b.contactName, b.email, b.active ? '' : 'turned off'].filter(Boolean).join(' · '))}</small></div><button class="rm" type="button" data-act="camp-unshare" data-id="${c.id}" data-b="${b.id}" aria-label="Stop sharing with ${esc(b.contactName || b.email)} at ${esc(b.brandName)}">${ico('x')}</button></div>`).join('')}</div>` : '<p class="muted">None yet.</p>'}
         ${others.length ? `<div class="fl assign"><label for="shareSel">Share with a brand login</label><select id="shareSel" data-id="${c.id}"><option value="">Choose a brand login</option>${others.map((b) => `<option value="${b.id}">${esc(b.brandName)} · ${esc(b.contactName || b.email)}${b.active ? '' : ' (turned off)'}</option>`).join('')}</select></div>` : ''}
         ${D.brands.some((b) => sameName(b.brandName, c.brandName)) ? '' : `<div class="linkrow"><button class="lnk" type="button" data-act="brand-add" data-brand="${esc(c.brandName)}" data-campaign="${c.id}">Add a brand login for ${esc(c.brandName)} ${ico('ar')}</button></div>`}
        </div>`;
@@ -1261,10 +1251,10 @@
         <dt>Platforms</dt><dd>${esc(c.platforms.join(', ') || '—')}</dd>
         <dt>Added</dt><dd>${esc(date(c.createdAt))}${c.createdBy ? ` by ${esc(c.createdBy)}` : ''}</dd>
        </dl></div>
-       <div class="dsec"><h4>Brief</h4>${c.brief ? `<p class="brief">${esc(c.brief)}</p>` : '<p class="muted" style="font-size:14px">No brief yet. Add one with Edit details.</p>'}</div>
-       <div class="dsec"><h4>Review checklist</h4>${c.requirements.length ? `<ul class="check">${c.requirements.map((r) => `<li>${ico('ok')}<span>${esc(r)}</span></li>`).join('')}</ul>` : '<p class="muted" style="font-size:14px">No checklist yet. Add one with Edit details.</p>'}</div>
+       <div class="dsec"><h4>Brief</h4>${c.brief ? `<p class="brief">${esc(c.brief)}</p>` : '<p class="muted">No brief yet. Add one with Edit details.</p>'}</div>
+       <div class="dsec"><h4>Review checklist</h4>${c.requirements.length ? `<ul class="check">${c.requirements.map((r) => `<li>${ico('ok')}<span>${esc(r)}</span></li>`).join('')}</ul>` : '<p class="muted">No checklist yet. Add one with Edit details.</p>'}</div>
        <div class="dsec"><h4>Creators <span class="cnt">${c.creators.length}</span></h4>
-        ${crs ? `<div class="crs">${crs}</div>` : `<p class="muted" style="font-size:14px">${c.access === 'open' ? 'No one has joined yet.' : 'No one is on this campaign yet.'}</p>`}
+        ${crs ? `<div class="crs">${crs}</div>` : `<p class="muted">${c.access === 'open' ? 'No one has joined yet.' : 'No one is on this campaign yet.'}</p>`}
         ${assignItems.length ? `<div class="fl assign"><label for="assignQ">Add a creator</label><input id="assignQ" type="search" data-id="${c.id}" placeholder="Search by name: roster, logins and past brand reports" autocomplete="off"><div class="assign-res" id="assignRes" hidden></div></div>` : ''}
         ${joinAsks(c, 'declined').length ? `<details class="rvold"><summary>Declined requests (${joinAsks(c, 'declined').length})</summary><div class="crs">${joinAsks(c, 'declined').map((r) => askRow(c, r)).join('')}</div></details>` : ''}
        </div>
@@ -1372,14 +1362,14 @@
     const roster = D.roster.slice().sort((a, b) => a.name.localeCompare(b.name));
     const creators = roster.length
       ? `<div class="picks">${roster.map((r) => `<label class="chk cpick"><input type="checkbox" name="creatorIds" value="${esc(r.id)}" ${picked.has(r.id) ? 'checked' : ''}>${av(r.name, r.photo, 's')}<span>${esc(r.name)}<small>${esc([r.niche, reach(r) ? `${fmtNum(reach(r))} reach` : '', r.hidden ? 'hidden from site' : ''].filter(Boolean).join(' · ') || 'Roster profile')}</small></span></label>`).join('')}</div>`
-      : '<p class="muted" style="font-size:14px">No one on the roster yet. You can add creators and pages to the report in the admin site.</p>';
+      : '<p class="muted">No one on the roster yet. You can add creators and pages to the report in the admin site.</p>';
     // brand logins that can see the campaign open the report from it
     const viaCamp = camp ? campBrands(camp) : [];
     const pickable = D.brands.filter((b) => !viaCamp.includes(b));
     const brands = (viaCamp.length ? `<p class="note" style="margin:0 0 10px">${esc(viaCamp.map((b) => b.contactName || b.email).join(', '))} at ${esc([...new Set(viaCamp.map((b) => b.brandName))].join(', '))} can see this campaign, so they open the report from it.</p>` : '')
       + (pickable.length
         ? `<div class="picks">${pickable.map((b) => `<label class="chk"><input type="checkbox" name="brandIds" value="${b.id}"><span>${esc(b.brandName)}<small>${esc([b.contactName, b.email, b.active ? '' : 'turned off'].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>`
-        : viaCamp.length ? '' : '<p class="muted" style="font-size:14px">No brand logins yet. You can add one after this, or send the brand the link and passcode.</p>');
+        : viaCamp.length ? '' : '<p class="muted">No brand logins yet. You can add one after this, or send the brand the link and passcode.</p>');
     showDrawer(drawerHtml('Add a brand report', camp ? `For the ${esc(camp.name)} campaign` : 'A private report with its own link and passcode.',
       `<form class="form" id="reportForm" data-steps="1" data-campaign="${camp ? camp.id : ''}" novalidate>
         <ol class="csteps">${STEPS.reportForm.labels.map((t) => `<li>${t}</li>`).join('')}</ol>
@@ -1391,7 +1381,7 @@
           ${fl('notes', 'Notes shown to the brand', '<textarea id="notes" name="notes" rows="3"></textarea>', ' <small>optional</small>')}
         </div>
         <div class="form" data-step="2" hidden>
-          <p class="muted" style="font-size:14px">Tick who is in this report. You add their posts later, in the admin site.</p>
+          <p class="muted">Tick who is in this report. You add their posts later, in the admin site.</p>
           ${creators}
         </div>
         <div data-step="3" hidden>
@@ -1449,7 +1439,7 @@
         ? `${esc(who.map((b) => b.brandName + (b.contactName ? ` (${b.contactName})` : '')).join(', '))} can open it from their brand login. Anyone else needs the link and passcode.`
         : `Send ${esc(c.brandName)} the link and passcode, or give them a brand login so they can open it without the passcode.`}${camp ? ` It’s linked to the ${esc(camp.name)} campaign.` : ''}</p>
        ${who.length ? '' : `<div class="linkrow"><button class="lnk" type="button" data-act="brand-add" data-brand="${esc(c.brandName)}">Add a brand login for ${esc(c.brandName)} ${ico('ar')}</button></div>`}
-       <div class="dsec"><h4>Next</h4><p class="muted" style="font-size:14px">Add each creator’s posts, and any pages, in the admin site under Brand Reports. The report fills in as you go.</p></div>
+       <div class="dsec"><h4>Next</h4><p class="muted">Add each creator’s posts, and any pages, in the admin site under Brand Reports. The report fills in as you go.</p></div>
        <textarea id="secretMsg" readonly hidden>${esc(`${c.title} report\n${link}\nPasscode: ${r.passcode}`)}</textarea>`,
       `<span class="sp"><a class="btn" href="/admin#reports">Open the admin site</a></span>${camp ? `<button class="btn" type="button" data-act="camp-open" data-id="${camp.id}">Back to the campaign</button>` : ''}<button class="btn" type="button" data-act="copy-secret">Copy link and passcode</button><button class="btn dk" type="button" data-act="close">Done</button>`));
   }
@@ -1534,7 +1524,7 @@
       `<form class="form" id="teamForm" novalidate><div class="ferr" hidden></div>
         ${fl('username', 'Username', inp('username', 'text', '', 'autocomplete="off" autocapitalize="none" spellcheck="false"'))}
         ${fl('password', 'Password', inp('password', 'text', makePassword(), 'autocomplete="off" spellcheck="false"'), ' <small>at least 8 characters</small>')}
-        <p class="muted" style="font-size:14px">We filled in a strong password. Keep it or type your own, then send it to them.</p>
+        <p class="muted">We filled in a strong password. Keep it or type your own, then send it to them.</p>
        </form>`,
       `<button class="btn" type="button" data-act="close">Cancel</button><button class="btn dk" type="submit" form="teamForm">Add teammate</button>`), true);
   }
@@ -1576,8 +1566,8 @@
     const who = crInfo({ ref: x.ref, name: x.by });
     const by = x.review && x.review.startedBy;
     return `<button type="button" class="rvc" data-act="review-open" data-id="${c.id}" data-s="${esc(x.id)}">
-      <span class="rvt" style="--tc:${avColor(x.name)}">${ico(KIND_IC[subKind(x)])}${version(c, x) > 1 ? `<small>v${version(c, x)}</small>` : ''}</span>
-      <span class="rvx"><b>${esc(x.name)}</b><small>${esc(who.name)}</small><small>${esc(c.name)} · ${esc(ago(x.at))}${x.archivedAt ? ' · Archived' : ''}</small></span>
+      <span class="rvt">${ico(KIND_IC[subKind(x)])}${version(c, x) > 1 ? `<small>v${version(c, x)}</small>` : ''}</span>
+      <span class="rvx"><b>${esc(x.name)}</b><small>${esc(who.name)} · ${esc(ago(x.at))}</small><small title="${esc(c.name)}">${esc(c.name)}${x.archivedAt ? ' · Archived' : ''}</small></span>
       ${by ? av(by, '', 's') : ''}</button>`;
   }
   const rvCur = () => {
@@ -1644,7 +1634,7 @@
     if (!rows.length) return `<section class="card">${empty('No submissions here', 'Nothing matches these filters.', 'pl')}</section>`;
     const who = (x) => { const i = crInfo({ ref: x.ref, name: x.by }); return `${av(i.name, i.photo, 's')}<span title="${esc(i.name)}">${esc(i.name)}</span>`; };
     const chip = (col, labels, tones) => (col ? `<span class="ch ${tones[col]}">${labels[col]}</span>` : '<span class="ch n">Not sent</span>');
-    const thumb = (c, x) => `<span class="ctt" style="--tc:${avColor(x.name)}">${ico(KIND_IC[subKind(x)])}${version(c, x) > 1 ? `<small>v${version(c, x)}</small>` : ''}</span>`;
+    const thumb = (c, x) => `<span class="ctt">${ico(KIND_IC[subKind(x)])}${version(c, x) > 1 ? `<small>v${version(c, x)}</small>` : ''}</span>`;
     const meta = (x) => `${subKind(x)[0].toUpperCase() + subKind(x).slice(1)}${x.archivedAt ? ' · Archived' : ''}`;
     if (t.view === 'grid') {
       return bulk + `<div class="cgrid">${rows.map(({ c, s: x }) => `<article class="cc click ctcard ${t.sel.has(ctKey(c, x)) ? 'on' : ''}" data-act="review-open" data-id="${c.id}" data-s="${esc(x.id)}" tabindex="0" role="button">
@@ -1687,13 +1677,13 @@
     toast(`${plural(rows.length, 'submission')} exported`);
   }
   const brandWho = (c) => c.approver || c.brandName || 'the brand';
-  const stepper = (on) => `<div class="rvsteps">${[['reviews', '1', 'Internal review', 'Staff watch, check the brief, finish the checklist'], ['approvals', '2', 'Client approval', 'The brand approves it or asks for changes']].map(([p, n, t, d], i) => `${i ? `<span class="rvarrow">${ico('ar')}</span>` : ''}<button type="button" class="${on === p ? 'on' : ''}" data-page="${p}"><i>${n}</i><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>`;
+  const stepper = (on) => `<div class="rvsteps">${[['reviews', '1', 'Internal review', 'Staff watch, check the brief, finish the checklist'], ['approvals', '2', 'Client approval', 'The brand approves it or asks for changes']].map(([p, n, t, d], i) => `${i ? `<span class="rvarrow">${ico('ar')}</span>` : ''}<button type="button" class="${on === p ? 'on' : ''}" ${on === p ? 'aria-current="page"' : ''} data-page="${p}" title="${d}"><i>${n}</i>${t}</button>`).join('')}</div>`;
   function clCard({ c, s: x }) {
     const who = crInfo({ ref: x.ref, name: x.by });
     const late = clCol(x) === 'late';
     return `<button type="button" class="rvc" data-act="client-open" data-id="${c.id}" data-s="${esc(x.id)}">
-      <span class="rvt" style="--tc:${avColor(x.name)}">${ico(KIND_IC[subKind(x)])}${version(c, x) > 1 ? `<small>v${version(c, x)}</small>` : ''}</span>
-      <span class="rvx"><b>${esc(x.name)}</b><small>${esc(who.name)}</small><small>${esc(c.brandName)} · ${esc(ago(x.client.sentAt))}${x.archivedAt ? ' · Archived' : ''}</small></span>
+      <span class="rvt">${ico(KIND_IC[subKind(x)])}${version(c, x) > 1 ? `<small>v${version(c, x)}</small>` : ''}</span>
+      <span class="rvx"><b>${esc(x.name)}</b><small>${esc(who.name)} · sent ${esc(ago(x.client.sentAt))}</small><small>${esc(c.brandName)}${x.archivedAt ? ' · Archived' : ''}</small></span>
       ${late ? `<span class="rvwarn" title="Waiting more than 3 days">${ico('wa')}</span>` : ''}</button>`;
   }
   // The conversation on a submission: Campus Creators, the brand (once it was sent to them) and the creator write in the same thread.
@@ -2296,6 +2286,11 @@
     },
     menu() { const open = !$('#side').classList.contains('open'); $('#side').classList.toggle('open', open); $('#scrim').classList.toggle('on', open); },
     close() { closeDrawer(); },
+    side() {
+      const min = !document.documentElement.classList.contains('side-min');
+      sideMin(min);
+      try { localStorage.setItem(SIDE_KEY, min ? '1' : ''); } catch (e) { /* this visit only */ }
+    },
     async signout() {
       try { await api('/api/logout', { method: 'POST' }); } catch (e) { /* signing out anyway */ }
       signOutLocal();
@@ -2357,6 +2352,13 @@
       return;
     }
     const t = e.target;
+    // / or Ctrl/Cmd+K jumps to search, [ folds the sidebar; never while typing or in a drawer
+    const typing = t.matches && t.matches('input,textarea,select,[contenteditable]');
+    if (!$('#dr').classList.contains('open') && !e.altKey) {
+      const mod = e.metaKey || e.ctrlKey;
+      if ((mod && e.key.toLowerCase() === 'k') || (!mod && !typing && e.key === '/')) { e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
+      if (!mod && !typing && e.key === '[') { ACT.side(); return; }
+    }
     if ((e.key === 'Enter' || e.key === ' ') && t.matches && t.matches('[role=button][tabindex], tr.click')) { e.preventDefault(); t.click(); }
     // arrow keys move through the ⋯ menu
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && t.closest && t.closest('#pop')) {
@@ -2537,7 +2539,7 @@
     const hits = creatorItems.map((x, i) => ({ x, i, s: score(x) })).filter((h) => h.s >= 0).sort((a, b) => a.s - b.s || a.x.name.localeCompare(b.x.name)).slice(0, 8);
     box.innerHTML = hits.length
       ? hits.map((h) => `<button type="button" class="ares" data-act="creator-pick" data-i="${h.i}">${av(h.x.name, h.x.roster ? h.x.roster.photo : h.x.rc.photo, 's')}<span><b>${esc(h.x.name)}</b><small>${esc(h.x.sub)}</small></span><em>Use</em></button>`).join('')
-      : '<p class="muted" style="font-size:14px;padding:8px 4px">No saved creator matches. Fill in their details below.</p>';
+      : '<p class="muted" style="padding:8px">No saved creator matches. Fill in their details below.</p>';
     box.hidden = false;
   });
 
@@ -2551,7 +2553,7 @@
     const hits = assignItems.map((x, i) => ({ x, i, s: score(x) })).filter((h) => h.s >= 0).sort((a, b) => a.s - b.s || a.x.name.localeCompare(b.x.name)).slice(0, 8);
     box.innerHTML = hits.length
       ? hits.map((h) => `<button type="button" class="ares" data-act="assign-pick" data-id="${esc(e.target.dataset.id)}" data-i="${h.i}">${av(h.x.name, h.x.rc ? h.x.rc.photo : '', 's')}<span><b>${esc(h.x.name)}</b><small>${esc(h.x.sub)}</small></span><em>Add</em></button>`).join('')
-      : '<p class="muted" style="font-size:14px;padding:8px 4px">No one matches that. Add a new creator login or roster profile first.</p>';
+      : '<p class="muted" style="padding:8px">No one matches that. Add a new creator login or roster profile first.</p>';
     box.hidden = false;
   });
 
