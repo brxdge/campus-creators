@@ -17,10 +17,9 @@
     const where = [p.city, p.province, p.country].filter(Boolean).join(', ');
     return `<button class="back" type="button" data-act="back">${NW.icon('back')} Back to directory</button>
     <div class="hero"><div id="heroAv">${NW.avatar(p.name, 'lg')}</div>
-      <div class="sp" style="min-width:240px"><div class="row" style="margin-bottom:8px">${p.types.map((t) => `<span class="cp${t === 'creator' ? ' red' : ''}">${NW.TYPE[t]}</span>`).join('')}</div>
-        <h1>${esc(p.name)}</h1>
-        <p class="mu" style="margin:6px 0 10px">${[first, where, p.university].filter(Boolean).map(esc).join(' · ')}</p>
-        <div class="row" style="gap:8px"><span class="cp ${p.availability === 'available' ? 'teal' : p.availability === 'limited' ? 'amber' : 'gray'}"><i class="dot ${p.availability}" style="margin:0"></i>${NW.AVAIL[p.availability]}</span>${p.contactPref ? `<span class="cp">Prefers ${esc(p.contactPref)}</span>` : ''}${(p.tags || []).map((t) => `<span class="cp">${esc(t)}</span>`).join('')}</div></div>
+      <div class="sp"><h1>${esc(p.name)}</h1>
+        <p>${[first, where, p.university].filter(Boolean).map(esc).join(' · ')}</p>
+        <div class="chips"><span class="cp ${p.availability === 'available' ? 'teal' : p.availability === 'limited' ? 'amber' : ''}"><i class="dot"></i>${NW.AVAIL[p.availability]}</span>${p.types.map((t) => `<span class="cp gray">${NW.TYPE[t]}</span>`).join('')}${p.contactPref ? `<span class="cp">Prefers ${esc(p.contactPref)}</span>` : ''}${(p.tags || []).map((t) => `<span class="cp">${esc(t)}</span>`).join('')}</div></div>
       <div class="acts">${NW.me.can.shortlists ? `<button class="bt" type="button" data-act="p-shortlist" data-id="${p.id}">${NW.icon('plus')} Add to shortlist</button>` : ''}${anyEdit() ? `<a class="bt r" href="#/person/${p.id}/edit">Edit profile</a>` : ''}</div></div>
     ${d.stale ? `<div class="bn">${NW.icon('warn', 20)}<div><h3>Needs a check</h3><p>This profile hasn't been updated since ${esc(NW.date(p.updatedAt))}. Confirm availability and numbers before you pitch ${esc(p.name.split(' ')[0])} to a brand.</p></div></div>` : ''}`;
   }
@@ -37,36 +36,36 @@
   }
   function accounts(p) {
     const perf = canSee('performance');
-    return card('Social accounts' + (perf ? ' &amp; performance' : ''), p.accounts.length ? `<div class="tw"><table class="t" style="min-width:${perf ? 640 : 380}px"><thead><tr><th>Platform</th><th>Handle</th><th class="r">Followers</th>${perf ? '<th class="r">Avg views</th><th class="r">Reach</th><th class="r">Eng.</th><th>Checked</th>' : ''}</tr></thead><tbody>${p.accounts.map((a) => `<tr><td><b>${esc(NW.me.platforms[a.platform] || a.platform)}${a.label ? ' · ' + esc(a.label) : ''}</b></td><td>${esc(a.handle)}</td><td class="num">${NW.num(a.followers)}</td>${perf ? `<td class="num">${NW.num(a.avgViews)}</td><td class="num">${NW.num(a.reach)}</td><td class="num">${a.engRate != null ? a.engRate + '%' : '–'}</td><td>${a.checkedAt ? esc(NW.date(a.checkedAt, true)) : '–'}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="mu" style="margin:0">No accounts added yet.</p>');
+    return card('Social accounts' + (perf ? ' &amp; performance' : ''), p.accounts.length ? `<div class="tw"><table class="t" style="min-width:${perf ? 600 : 340}px"><thead><tr><th>Platform</th><th>Handle</th><th class="r">Followers</th>${perf ? '<th class="r">Avg views</th><th class="r">Reach</th><th class="r">Eng.</th><th>Checked</th>' : ''}</tr></thead><tbody>${p.accounts.map((a) => `<tr><td><b>${esc(NW.me.platforms[a.platform] || a.platform)}${a.label ? ' · ' + esc(a.label) : ''}</b></td><td>${esc(a.handle)}</td><td class="num">${NW.num(a.followers)}</td>${perf ? `<td class="num">${NW.num(a.avgViews)}</td><td class="num">${NW.num(a.reach)}</td><td class="num">${a.engRate != null ? a.engRate + '%' : '–'}</td><td>${a.checkedAt ? esc(NW.date(a.checkedAt, true)) : '–'}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="mu" style="margin:0">No accounts added yet.</p>');
   }
   function audience(p) {
     if (!canSee('performance')) return '';
     const a = p.audience || {};
     const col = (t, l) => (l && l.length ? `<div><span class="lb">${t}</span><div class="bars">${l.map((r) => `<div class="bar"><span>${esc(r.label)}</span><i><u style="width:${Math.min(100, r.pct || 0)}%"></u></i><b>${r.pct != null ? r.pct + '%' : ''}</b></div>`).join('')}</div></div>` : '');
     const body = col('Age', a.age) + col('Top locations', a.locations) + col('Gender split', a.gender);
-    return card('Audience', body ? `<div class="fg">${body}</div><p class="mu" style="margin:12px 0 0;font-size:12.5px">${a.source ? esc(a.source) + (a.asOf ? ', added ' + esc(NW.date(a.asOf)) : '') + '. ' : ''}This is the follower audience, not the person's own demographics.</p>` : '<p class="mu" style="margin:0">No audience insights added yet.</p>');
+    return card('Audience', body ? `<div class="fg">${body}</div><p class="mu fine" style="margin:12px 0 0">${a.source ? esc(a.source) + (a.asOf ? ', added ' + esc(NW.date(a.asOf)) : '') + '. ' : ''}This is the follower audience, not the person's own demographics.</p>` : '<p class="mu" style="margin:0">No audience insights added yet.</p>');
   }
   function content(p) {
-    const lst = (l) => (l && l.length ? `<div class="chips mini">${l.map((x) => `<span class="cp">${esc(x)}</span>`).join('')}</div>` : '<span class="mu">–</span>');
+    const lst = (l) => (l && l.length ? `<div class="chips">${l.map((x) => `<span class="cp">${esc(x)}</span>`).join('')}</div>` : '<span class="mu">–</span>');
     const ind = Object.entries(p.industries || {});
-    const badge = { y: '<span class="cp teal">Yes</span>', c: '<span class="cp amber">Case by case</span>', n: '<span class="cp gray">No</span>' };
-    return card('Content &amp; campaign types', `<div class="stack" style="gap:14px"><div><span class="lb">Content niche</span>${lst(p.niches)}</div><div><span class="lb">Campaign types they take on</span>${lst(p.campaignTypes)}</div><div><span class="lb">Languages</span>${lst(p.languages)}</div>${p.workArea ? `<p style="margin:0">${esc(p.workArea)}</p>` : ''}
+    const badge = { y: '<span class="cp teal">Yes</span>', c: '<span class="cp amber">Case by case</span>', n: '<span class="cp">No</span>' };
+    return card('Content &amp; campaign types', `<div class="stack" style="gap:16px"><div><span class="lb">Content niche</span>${lst(p.niches)}</div><div><span class="lb">Campaign types they take on</span>${lst(p.campaignTypes)}</div><div><span class="lb">Languages</span>${lst(p.languages)}</div>${p.workArea ? `<p style="margin:0">${esc(p.workArea)}</p>` : ''}
       <div><span class="lb">Industry preferences</span>${ind.length ? `<div class="indro">${NW.opt.industry.concat(ind.map(([k]) => k).filter((k) => !NW.opt.industry.includes(k))).filter((k) => p.industries[k]).map((k) => `<div><span>${esc(k)}</span>${badge[p.industries[k]]}</div>`).join('')}</div>` : '<span class="mu">Nothing recorded yet.</span>'}
       ${p.restrictedAge === 1 || p.restrictedLocation === 1 ? `<p style="margin:12px 0 0">${p.restrictedAge === 1 ? NW.icon('check', 14) + ' Meets the age requirement for restricted industries<br>' : ''}${p.restrictedLocation === 1 ? NW.icon('check', 14) + ' Based where restricted-industry work is allowed' : ''}${p.restrictedConfirmedAt ? `<br><span class="mu">Confirmed by the team, ${esc(NW.date(p.restrictedConfirmedAt))}</span>` : ''}</p>` : ''}</div></div>`);
   }
-  const contact = (p) => (canSee('contact') ? card('Contact', `<dl class="dl">${row('Email', p.email ? `<a href="mailto:${esc(p.email)}" style="color:var(--redtxt)">${esc(p.email)}</a>` : '')}${row('Phone', esc(p.phone))}${row('Preferred', esc(p.contactPref))}</dl>${!p.email && !p.phone ? '<p class="mu" style="margin:0">No contact details yet.</p>' : ''}`, lockNote('contact')) : '');
-  const rates = (p) => (canSee('rates') ? card('Rates', (p.rates || []).length ? `<table class="t" style="min-width:0"><thead><tr><th>Deliverable</th><th class="r">Rate (${esc(p.currency)})</th></tr></thead><tbody>${p.rates.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${NW.money(r.amount, p.currency)}${r.unit ? ' / ' + esc(r.unit) : ''}</td></tr>`).join('')}</tbody></table>` + (p.availabilityNote ? `<p class="mu" style="margin:12px 0 0">${esc(p.availabilityNote)}</p>` : '') : '<p class="mu" style="margin:0">No rates added yet.</p>', lockNote('rates')) : '');
-  const demos = (p) => (canSee('demographics') ? card('Demographics', `<dl class="dl">${row('Eligible as an adult', p.adult === 1 ? 'Yes' + (p.ageRange ? ', ' + esc(p.ageRange) : '') : p.adult === 0 ? 'No' : 'Not checked')}${row('Gender', esc(p.gender) || '<span class="mu">Not shared</span>')}${row('Ethnicity', esc(p.ethnicity) || '<span class="mu">Not shared</span>')}</dl><p class="mu" style="margin:12px 0 0;font-size:12.5px">Gender and ethnicity are only added if the person chooses to share them. They are kept private and never used to filter, export or exclude anyone.</p>`, `<span class="lock">${NW.icon('lock', 13)} Private</span>`) : '');
+  const contact = (p) => (canSee('contact') ? card('Contact', `<dl class="dl">${row('Email', p.email ? `<a class="tl" href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '')}${row('Phone', esc(p.phone))}${row('Preferred', esc(p.contactPref))}</dl>${!p.email && !p.phone ? '<p class="mu" style="margin:0">No contact details yet.</p>' : ''}`, lockNote('contact')) : '');
+  const rates = (p) => (canSee('rates') ? card('Rates', (p.rates || []).length ? `<div class="tw"><table class="t" style="min-width:0"><thead><tr><th>Deliverable</th><th class="r">Rate (${esc(p.currency)})</th></tr></thead><tbody>${p.rates.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${NW.money(r.amount, p.currency)}${r.unit ? ' / ' + esc(r.unit) : ''}</td></tr>`).join('')}</tbody></table></div>` + (p.availabilityNote ? `<p class="mu" style="margin:0;padding-top:12px;border-top:1px solid var(--soft)">${esc(p.availabilityNote)}</p>` : '') : '<p class="mu" style="margin:0">No rates added yet.</p>', lockNote('rates')) : '');
+  const demos = (p) => (canSee('demographics') ? card('Demographics', `<dl class="dl">${row('Eligible as an adult', p.adult === 1 ? 'Yes' + (p.ageRange ? ', ' + esc(p.ageRange) : '') : p.adult === 0 ? 'No' : 'Not checked')}${row('Gender', esc(p.gender) || '<span class="mu">Not shared</span>')}${row('Ethnicity', esc(p.ethnicity) || '<span class="mu">Not shared</span>')}</dl><p class="mu fine" style="margin:12px 0 0">Gender and ethnicity are only added if the person chooses to share them. They are kept private and never used to filter, export or exclude anyone.</p>`, `<span class="lock">${NW.icon('lock', 13)} Private</span>`) : '');
+  const noteRows = (notes) => (notes.length ? notes.map((n) => `<div class="note"><small><b>${esc(n.author)}</b> · ${esc(NW.date(n.at))}${n.author === NW.me.username || NW.me.role === 'admin' ? ` · <button class="lk mute" style="min-height:0;font-weight:500" type="button" data-act="note-del" data-id="${n.id}">Delete</button>` : ''}</small><div style="white-space:pre-wrap">${esc(n.text)}</div></div>`).join('') : '<p class="mu" style="margin:0">No notes yet.</p>');
   function notesCard(notes) {
     if (!canSee('notes')) return '';
-    const list = notes.length ? notes.map((n) => `<div class="note"><small><b>${esc(n.author)}</b> · ${esc(NW.date(n.at))}${n.author === NW.me.username || NW.me.role === 'admin' ? ` · <button class="lk mute" style="min-height:0;font-size:12px" type="button" data-act="note-del" data-id="${n.id}">Delete</button>` : ''}</small><div style="white-space:pre-wrap">${esc(n.text)}</div></div>`).join('') : '<p class="mu" style="margin:0">No notes yet.</p>';
-    return card('Internal notes', `<div id="noteList">${list}</div>${canEdit('notes') ? `<form data-submit="note-add" style="margin-top:14px"><label class="fld"><span class="l">Add a note</span><textarea class="in" name="text" rows="2" maxlength="2000" placeholder="Only the team can see this."></textarea></label><div style="margin-top:10px"><button class="bt sm r" type="submit">Save note</button></div></form>` : ''}`, lockNote('notes'));
+    return card('Internal notes', `<div id="noteList">${noteRows(notes)}</div>${canEdit('notes') ? `<form data-submit="note-add" style="margin-top:12px"><label class="fld"><span class="l">Add a note</span><textarea class="in" name="text" rows="2" style="min-height:64px" maxlength="2000" placeholder="Only the team can see this."></textarea></label><div style="margin-top:10px"><button class="bt sm" type="submit">Save note</button></div></form>` : ''}`, lockNote('notes'));
   }
   function record(p, d) {
-    return card('Record', `<dl class="dl">${row('Last updated', esc(NW.date(p.updatedAt)) + (p.updatedBy ? ' by ' + esc(p.updatedBy) : ''))}${row('Added', esc(NW.date(p.createdAt)) + (p.createdBy ? ' by ' + esc(p.createdBy) : ''))}${row('Source', esc(p.source))}${d.shortlists.length ? row('On shortlists', d.shortlists.map((s) => `<a href="#/shortlists/${s.id}" style="color:var(--redtxt)">${esc(s.name)}</a> <span class="mu">(${NW.SHORT[s.status] || s.status})</span>`).join('<br>')) : ''}</dl><button class="lk" type="button" data-act="history" data-id="${p.id}" style="margin-top:10px">View change history</button>`);
+    return card('Record', `<dl class="dl">${row('Last updated', esc(NW.date(p.updatedAt)) + (p.updatedBy ? ' by ' + esc(p.updatedBy) : ''))}${row('Added', esc(NW.date(p.createdAt)) + (p.createdBy ? ' by ' + esc(p.createdBy) : ''))}${row('Source', esc(p.source))}${d.shortlists.length ? row('On shortlists', d.shortlists.map((s) => `<a class="tl" href="#/shortlists/${s.id}">${esc(s.name)}</a> <span class="mu">(${NW.SHORT[s.status] || s.status})</span>`).join('<br>')) : ''}</dl><button class="lk" type="button" data-act="history" data-id="${p.id}" style="margin-top:10px">View change history</button>`);
   }
   const affiliate = (p) => (canSee('affiliate') ? card('Affiliate programs', (p.affiliate || []).length ? `<div class="tw"><table class="t"><thead><tr><th>Program</th><th>Tracking link / ID</th><th class="r">Referrals</th><th class="r">Conversions</th><th>Payout terms</th><th>Payment</th></tr></thead><tbody>${p.affiliate.map((a) => `<tr><td><b>${esc(a.program)}</b></td><td>${esc(a.link)}${a.code ? ` <span class="mu">ID ${esc(a.code)}</span>` : ''}</td><td class="num">${a.referrals != null ? a.referrals : '–'}</td><td class="num">${a.conversions != null ? a.conversions : '–'}</td><td>${esc(a.payout)}</td><td>${a.payStatus === 'paid' ? '<span class="cp teal">Paid</span>' : a.payStatus === 'pending' ? '<span class="cp amber">Pending</span>' : '–'}${a.payNote ? ` <span class="mu">${esc(a.payNote)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mu" style="margin:0">Not in any affiliate program yet.</p>', lockNote('affiliate')) : '');
-  const partners = (p) => (canSee('performance') ? card('Partnerships &amp; past campaigns', (p.partnerships || []).length ? `<div class="tw"><table class="t"><thead><tr><th>Brand</th><th>Campaign</th><th>Type</th><th>When</th><th>Result / notes</th></tr></thead><tbody>${p.partnerships.map((x) => `<tr><td><b>${esc(x.brand)}</b></td><td>${esc(x.campaign)}</td><td>${esc(x.type)}</td><td>${x.status === 'current' ? '<span class="cp teal">Current</span> ' : x.status === 'upcoming' ? '<span class="cp amber">Upcoming</span> ' : ''}${esc(x.period)}</td><td>${x.exclusivity ? `<span class="cp red">Exclusive</span> ${esc(x.exclusivity)}<br>` : ''}${esc(x.result)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mu" style="margin:0">No campaigns logged yet.</p>') : '');
+  const partners = (p) => (canSee('performance') ? card('Partnerships &amp; past campaigns', (p.partnerships || []).length ? `<div class="tw"><table class="t" style="min-width:600px"><thead><tr><th>Brand</th><th>Campaign</th><th>Type</th><th>When</th><th>Result / notes</th></tr></thead><tbody>${p.partnerships.map((x) => `<tr><td><b>${esc(x.brand)}</b></td><td>${esc(x.campaign)}</td><td>${esc(x.type)}</td><td>${x.status === 'current' ? '<span class="cp teal">Current</span> ' : x.status === 'upcoming' ? '<span class="cp amber">Upcoming</span> ' : ''}${esc(x.period)}</td><td>${x.exclusivity ? `<span class="cp red">Exclusive</span> ${esc(x.exclusivity)}<br>` : ''}${esc(x.result)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mu" style="margin:0">No campaigns logged yet.</p>') : '');
 
   NW.views.person = async ({ a, b }) => {
     const d = await NW.api('/people/' + Number(a));
@@ -76,16 +75,15 @@
       if (!anyEdit()) { location.replace('#/person/' + p.id); return ''; }
       NW.after = () => { loadPhoto(p, true); };
       return `<button class="back" type="button" data-act="back-profile" data-id="${p.id}">${NW.icon('back')} Back to ${esc(p.name)}</button>
-      <div class="ph"><div><h1>Edit profile</h1><p>${esc(p.name)}. Only the sections your role can change are shown.</p></div></div>
-      ${canEdit('basics') ? `<section class="cd"><h2 class="hd">Photo</h2><div class="row"><div id="heroAv">${NW.avatar(p.name, 'lg')}</div><label class="bt sm" style="cursor:pointer">Choose a photo<input type="file" accept="image/jpeg,image/png,image/webp" data-change="photo" data-id="${p.id}" class="sr"></label>${p.hasPhoto ? `<button class="lk mute" type="button" data-act="photo-del" data-id="${p.id}">Remove photo</button>` : ''}<span class="mu" style="font-size:12.5px">JPG, PNG or WebP, up to 3 MB.</span></div></section>` : ''}
-      <form id="pform" data-submit="person-save" data-id="${p.id}" data-updated="${esc(p.updatedAt)}" class="stack" novalidate>${NW.form.render(p)}
-        <p class="err" id="pErr" hidden></p>
-        <div class="acts"><button class="bt r" type="submit">Save changes</button><button class="bt" type="button" data-act="back-profile" data-id="${p.id}">Cancel</button>${NW.me.can.delete ? `<span class="sp"></span><button class="bt danger" type="button" data-act="person-delete" data-id="${p.id}">${NW.icon('trash')} Delete person</button>` : ''}</div></form>`;
+      <div class="ph form"><div><h1>Edit profile</h1><p>${esc(p.name)}. Only the sections your role can change are shown.</p></div>${NW.me.can.delete ? `<div class="acts"><button class="bt danger" type="button" data-act="person-delete" data-id="${p.id}">${NW.icon('trash')} Delete person</button></div>` : ''}</div>
+      ${canEdit('basics') ? `<section class="cd form"><h2 class="hd">Photo</h2><div class="row"><div id="heroAv">${NW.avatar(p.name, 'lg')}</div><label class="bt sm" style="cursor:pointer">Choose a photo<input type="file" accept="image/jpeg,image/png,image/webp" data-change="photo" data-id="${p.id}" class="sr"></label>${p.hasPhoto ? `<button class="lk mute" type="button" data-act="photo-del" data-id="${p.id}">Remove photo</button>` : ''}<span class="mu fine">JPG, PNG or WebP, up to 3 MB.</span></div></section>` : ''}
+      <form id="pform" data-submit="person-save" data-id="${p.id}" data-updated="${esc(p.updatedAt)}" class="stack form" novalidate>${NW.form.render(p)}
+        <div class="savebar"><p class="err" id="pErr" role="alert" hidden></p><button class="bt r" type="submit">Save changes</button><button class="bt" type="button" data-act="back-profile" data-id="${p.id}">Cancel</button></div></form>`;
     }
     NW.after = () => loadPhoto(p);
     return `<div class="stack">${hero(p, d)}${kpis(p)}
-      <div class="grid2"><div class="stack">${accounts(p)}${audience(p)}${content(p)}</div><div class="stack">${contact(p)}${rates(p)}${demos(p)}${notesCard(d.notes)}${record(p, d)}</div></div>
-      ${affiliate(p)}${partners(p)}</div>`;
+      <div class="cols"><div class="stack">${accounts(p)}${partners(p)}${content(p)}${audience(p)}</div><div class="stack">${contact(p)}${rates(p)}${notesCard(d.notes)}${demos(p)}${record(p, d)}</div></div>
+      ${affiliate(p)}</div>`;
   };
   async function loadPhoto(p, keepEdit) {
     if (!p.hasPhoto) return;
@@ -106,7 +104,7 @@
     const text = f.elements.text.value.trim(); if (!text) return;
     try {
       const r = await NW.api(`/people/${current.person.id}/notes`, { method: 'POST', body: { text } });
-      current.notes = r.notes; $('#noteList').innerHTML = r.notes.map((n) => `<div class="note"><small><b>${esc(n.author)}</b> · ${esc(NW.date(n.at))}</small><div style="white-space:pre-wrap">${esc(n.text)}</div></div>`).join(''); f.reset();
+      current.notes = r.notes; $('#noteList').innerHTML = noteRows(r.notes); f.reset();
       NW.toast('Note saved.');
     } catch (e) { NW.toast(e.message, true); }
   };
@@ -146,11 +144,10 @@
     if (!NW.me.can.add) return '<div class="bn bad"><div><h3>Your role can\'t add people</h3></div></div>';
     NW.opt = await NW.api('/options');
     return `<button class="back" type="button" data-act="back">${NW.icon('back')} Back to directory</button>
-    <div class="ph"><div><h1>Add a person</h1><p>Add one creator, ambassador or affiliate by hand. Everything except the name is optional, and you can fill in the rest later. Importing a list? <a href="#/import" style="color:var(--redtxt);font-weight:700">Import a spreadsheet instead</a>.</p></div></div>
+    <div class="ph"><div><h1>Add a person</h1><p>Only the name is required. You can fill in the rest later. Adding a list? <a class="tl" href="#/import">Import a spreadsheet</a>.</p></div></div>
     <div id="dupBanner" hidden></div>
-    <form id="pform" data-submit="person-add" data-input="add-check" class="stack" novalidate>${NW.form.render(null)}
-      <p class="err" id="pErr" hidden></p>
-      <div class="acts"><button class="bt r" type="submit">Add to the network</button><a class="bt" href="#/directory">Cancel</a></div></form>`;
+    <form id="pform" data-submit="person-add" data-input="add-check" class="stack form" novalidate>${NW.form.render(null)}
+      <div class="savebar"><p class="err" id="pErr" role="alert" hidden></p><button class="bt r" type="submit">Add to the network</button><a class="bt" href="#/directory">Cancel</a></div></form>`;
   };
   let dupTimer = null, dupSeq = 0;
   function dupCandidate(f) {
@@ -161,10 +158,10 @@
     const box = $('#dupBanner');
     if (!matches.length) { box.hidden = true; box.innerHTML = ''; return; }
     const strong = matches.some((m) => m.strength !== 'weak');
-    box.className = 'bn' + (strong ? '' : ' info'); box.hidden = false;
+    box.className = 'bn form' + (strong ? '' : ' info'); box.hidden = false;
     box.innerHTML = `${NW.icon('warn', 22)}<div class="sp"><h3>${strong ? 'This person may already be in the network' : 'Someone with a similar name is already here'}</h3><p>Check before you add a duplicate. You can open the existing profile, fill in its blanks with what you've typed, or add a new person anyway.</p>
       ${matches.map((m) => `<div class="dup"><div class="pn sp">${NW.avatar(m.name)}<div><b>${esc(m.name)}</b><span>${esc([m.types.map((t) => NW.TYPE[t]).join(' + '), m.location].filter(Boolean).join(' · '))} · updated ${esc(NW.date(m.updatedAt))}</span><span>${esc((m.reasons || []).join(' · '))}</span></div></div><a class="bt sm" href="#/person/${m.id}" target="_blank" rel="noopener">Open profile</a><button class="bt sm" type="button" data-act="dup-merge" data-id="${m.id}">Fill its blanks</button></div>`).join('')}
-      ${strong ? '<div style="margin-top:12px"><button class="bt sm r" type="button" data-act="dup-force">Add as a new person anyway</button></div>' : ''}</div>`;
+      ${strong ? '<div style="margin-top:12px"><button class="bt sm" type="button" data-act="dup-force">Add as a new person anyway</button></div>' : ''}</div>`;
   }
   NW.on.input['add-check'] = (f, e) => {
     if (!/^(name|email|handle)$/.test(e.target.name || '')) return;
