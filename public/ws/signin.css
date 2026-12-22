@@ -1,0 +1,105 @@
+/* =========================================================
+   SIGN-IN PAGES (signin.html) — the public site's palette and fonts.
+   Loads after portal.css, which it shares with /account; everything
+   here is for the sign-in pages only.
+   signin.js sets data-view on <html>, and the panel follows it:
+     talent, signup         red, with the homepage hero's wall of videos
+     brand                  ink, on the other side, with the three steps
+     choose, staff, reset   ink, with the star from the logo
+   ========================================================= */
+:root{
+  --red:#EB3F22; --cta:#D9361A; /* a touch deeper than the brand red, so white text on it stays readable */
+  --night:#1A1A1C; --star:#DDDEDE;
+  --bg:#F2EFE6; --panel:#fff; --line:#D9D3C5; --soft:#F1EEE5; --ink:#1A1A1C; --mute:#66635B;
+  --btn:#1A1A1C; --btn-ink:#fff; --field:#fff; --ok:#1A7A4D; --ok-bg:#E1F1E8; --warn:#8A5D08; --bad:#B72E17; --bad-bg:#FBE1DB; --focus:#EB3F22;
+  --display:'Anton',Impact,sans-serif; --body:'Work Sans',system-ui,sans-serif;
+}
+html.dark-mode{
+  --bg:#131315; --panel:#1E1E21; --line:#3A3A40; --soft:#29292D; --ink:#F2EFE6; --mute:#A5A4A0;
+  --btn:#F2EFE6; --btn-ink:#1A1A1C; --field:#1E1E21; --ok:#4CC38A; --ok-bg:#16291F; --warn:#E3B04B; --bad:#FF8A75; --bad-bg:#3A221D; --focus:#EB3F22;
+}
+body{font-family:var(--body)}
+.disp{font-family:var(--display);font-weight:400;letter-spacing:.005em;line-height:1.06;text-transform:uppercase}
+
+/* ---------- the panel ---------- */
+.art{isolation:isolate;padding:36px clamp(24px,3.6vw,56px) clamp(32px,4vw,56px);color:#fff;background:radial-gradient(90% 60% at 100% 0,rgba(235,63,34,.6),rgba(106,36,20,.35) 45%,transparent 75%),var(--night)}
+/* stays in view beside a longer form, like sign-up */
+@media(min-width:961px){.art{position:sticky;top:0;align-self:start;min-height:100vh}}
+/* the logo file has clear space around it; the negative margins trim that off */
+.art .mark img{display:block;width:230px;height:auto;margin:-22px 0 -22px -14px}
+.art .copy{margin:auto 0 0;padding-top:36px;position:static}
+.art h1{margin:0;font-size:clamp(48px,6vw,92px);max-width:none}
+.art h1 span{color:inherit}
+.art p{color:rgba(255,255,255,.86);margin-top:18px;max-width:32em}
+.deco{position:absolute;inset:0;z-index:-1;overflow:hidden}
+.deco .star{position:absolute;width:min(46vw,640px);right:-12%;top:12%;fill:var(--star);opacity:.12}
+
+/* ambassadors: red, with the video wall behind */
+[data-view=talent] .art,[data-view=signup] .art{background:var(--cta)}
+[data-view=talent] .art .mark img,[data-view=signup] .art .mark img{filter:brightness(0) invert(1)} /* the logo is red too: white on red */
+[data-view=talent] .art p,[data-view=signup] .art p{color:#fff}
+.wall{position:absolute;inset:-14% -12% -14% 14%;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;transform:rotate(8deg)}
+.wall div{display:grid;gap:16px;align-content:start;animation:drift 26s ease-in-out infinite alternate}
+.wall div:nth-child(even){margin-top:-90px;animation-direction:alternate-reverse}
+@keyframes drift{from{transform:translateY(-50px)}to{transform:translateY(50px)}}
+.wall i{display:block;aspect-ratio:9/15;border-radius:16px;background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%23fff' fill-opacity='.16'/%3E%3Cpath d='M16 13l12 7-12 7z' fill='%23fff' fill-opacity='.75'/%3E%3C/svg%3E") center/38px no-repeat,
+  linear-gradient(160deg,var(--t1,#B72E17),var(--t2,#8E2411))}
+.wall i:nth-child(3n+1){--t1:#2E2E32;--t2:#1A1A1C}
+.wall div:nth-child(even) i:nth-child(3n+1){--t1:#F06A50;--t2:#E04A2E}
+.wall div:nth-child(even) i:nth-child(3n){--t1:#2E2E32;--t2:#1A1A1C}
+/* clears the wall away behind the words and the logo */
+.wall-fade{position:absolute;inset:0;background:linear-gradient(to top,var(--cta) 34%,rgba(217,54,26,0) 66%),linear-gradient(to bottom,var(--cta) 6%,rgba(217,54,26,0) 24%)}
+
+/* brands: the panel sits on the other side, with what they do here */
+.road{display:none}
+@media(min-width:961px){[data-view=brand] .art{order:2}}
+[data-view=brand] .art{background:radial-gradient(80% 55% at 0 0,rgba(235,63,34,.55),rgba(106,36,20,.32) 45%,transparent 75%),var(--night)}
+[data-view=brand] .road{display:grid;list-style:none;margin:clamp(24px,3.4vw,44px) 0 0;padding:0}
+.road li{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:baseline;padding:18px 0;border-top:1px solid rgba(255,255,255,.18)}
+.road i{font:400 30px/1 var(--display);color:#FF6B4F}
+.road b{display:block;font-size:18px;font-weight:600;line-height:1.35}
+.road small{display:block;font-size:15px;color:rgba(255,255,255,.74);margin-top:2px}
+
+/* ---------- the form ---------- */
+.side .top a{padding:6px 0}
+.side .top a:hover{color:var(--bad)}
+.formwrap h2{font-size:clamp(36px,3.6vw,52px)}
+.formwrap .lead{margin-top:10px;font-size:17px}
+.kind{padding:7px 13px 7px 10px;border-radius:100px;background:rgba(235,63,34,.13);color:var(--bad);font-size:13px;line-height:1}
+.kind svg{width:16px;height:16px}
+.f input,.f select{height:52px;border-color:var(--line)}
+.f input:focus,.f select:focus{border-color:var(--ink);box-shadow:0 0 0 3px rgba(235,63,34,.2)}
+form>.err{margin-top:-8px;font-size:13px;color:var(--bad)} /* the Terms tick box on sign-up */
+form>.err:empty{display:none}
+.chk input{accent-color:var(--cta)}
+.btn{min-height:54px;border-radius:100px;transition:background .18s,border-color .18s,color .18s,transform .15s}
+.btn:hover{opacity:1;background:var(--cta);border-color:var(--cta);color:#fff}
+[data-view=talent] .btn,[data-view=signup] .btn{background:var(--cta);border-color:var(--cta);color:#fff}
+[data-view=talent] .btn:hover,[data-view=signup] .btn:hover{background:var(--btn);border-color:var(--btn);color:var(--btn-ink)}
+.btn[disabled]{opacity:.55}
+.alt a:hover,.others a:hover,.f label a:hover{color:var(--bad)}
+.choice{border-radius:18px}
+.choice:hover{border-color:var(--red)}
+.choice .ic{background:rgba(235,63,34,.13);color:var(--bad)}
+.choice .go{opacity:1;color:var(--mute);transition:transform .18s,color .18s}
+.choice .go svg{display:block;width:22px;height:22px}
+.choice:hover .go{color:var(--bad);transform:translateX(3px)}
+
+/* ---------- phones and tablets: the panel becomes a band on top ---------- */
+@media(max-width:960px){
+  .auth{grid-template-rows:auto 1fr}
+  .art{display:flex;gap:26px;padding:22px clamp(20px,4vw,56px) 24px}
+  .art .mark img{width:178px;margin:-17px 0 -17px -11px}
+  .art .copy{padding-top:0}
+  .art h1{font-size:clamp(38px,9vw,64px)}
+  .art p,[data-view=brand] .road{display:none}
+  .wall{inset:-60% -10% -60% 42%;gap:10px}
+  .wall div{gap:10px}
+  .wall i{border-radius:10px;background-size:26px,auto}
+  .wall-fade{background:linear-gradient(to right,var(--cta) 42%,rgba(217,54,26,.35))}
+  .deco .star{width:240px;right:-40px;top:-30px}
+  .side{padding-top:14px}
+  .side .top .mark{display:none}
+  .formwrap{margin:0 auto auto;padding:26px 0 32px}
+}
