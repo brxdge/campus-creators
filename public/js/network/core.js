@@ -33,9 +33,11 @@
     back: '<path d="M19 12H5M11 6l-6 6 6 6"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.8c2 .7 3.2 2.5 3.5 5.2"/>',
     star: '<path d="M12 3l2.8 5.9 6.2.8-4.6 4.3 1.2 6.3L12 17.3 6.4 20.3l1.2-6.3L3 9.7l6.2-.8z"/>', file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>', ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
-    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', undo: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4"/>', shield: '<path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', filter: '<path d="M4 7h16M7 12h10M10 17h4"/>', out: '<path d="M14 4H6a1 1 0 00-1 1v14a1 1 0 001 1h8M10 12h10M16.5 8l4 4-4 4"/>', board: '<rect x="4" y="4" width="7" height="16" rx="1.5"/><rect x="13" y="4" width="7" height="9" rx="1.5"/>',
+    asc: '<path d="M12 19V6M6 12l6-6 6 6"/>', desc: '<path d="M12 5v13M6 12l6 6 6-6"/>',
+    undo: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4"/>', shield: '<path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/>',
   };
-  NW.icon = (k, w = 16) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none">${NW.IC[k] || ''}</svg>`;
+  NW.icon = (k, w = 16) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none">${NW.IC[k] || ''}</svg>`;
 
   /* ---------- toast and modal ---------- */
   let toastTimer;
@@ -43,23 +45,44 @@
     const t = $('#toast'); t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), bad ? 6000 : 3200);
   };
-  let lastFocus = null;
-  NW.modal = (html, wide) => {
+  let lastFocus = null, onClose = null;
+  // onClosed runs once however the dialog goes away: a button, Esc or a click outside
+  NW.modal = (html, wide, onClosed) => {
     const m = $('#modal');
-    lastFocus = document.activeElement;
+    if (m.hidden) lastFocus = document.activeElement;
+    const prev = onClose; onClose = null; if (prev) prev();
     m.innerHTML = `<div class="box${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+    const h = $('h2', m); if (h) { h.id = 'modalTitle'; m.firstElementChild.setAttribute('aria-labelledby', 'modalTitle'); }
     m.hidden = false;
-    const f = $('input,select,textarea,button', m); if (f) f.focus();
+    onClose = onClosed || null;
+    const f = $('input:not([disabled]),select,textarea,button', m); if (f) f.focus();
     return m;
   };
-  NW.closeModal = () => { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; if (lastFocus && lastFocus.focus) lastFocus.focus(); };
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) NW.closeModal(); });
-  // a small "are you sure" that returns a promise
-  NW.confirm = (title, text, yes, danger) => new Promise((resolve) => {
-    NW.modal(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="foot"><button class="bt" type="button" data-act="modal-no">Cancel</button><button class="bt ${danger ? 'danger' : 'r'}" type="button" data-act="modal-yes">${esc(yes || 'Yes')}</button></div>`);
+  NW.closeModal = () => {
+    const m = $('#modal'); m.hidden = true; m.innerHTML = '';
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+    const done = onClose; onClose = null; if (done) done();
+  };
+  // keep the Tab key inside a dialog or drawer
+  NW.trap = (box, e) => {
+    const f = $$('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select,textarea,summary', box).filter((x) => x.getClientRects().length);
+    if (!f.length) return;
+    const first = f[0], end = f[f.length - 1], on = document.activeElement;
+    if (!box.contains(on) || (e.shiftKey && on === first)) { e.preventDefault(); (e.shiftKey ? end : first).focus(); }
+    else if (!e.shiftKey && on === end) { e.preventDefault(); first.focus(); }
+  };
+  document.addEventListener('keydown', (e) => {
+    const m = $('#modal'); if (m.hidden) return;
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); NW.closeModal(); }
+    if (e.key === 'Tab') NW.trap(m, e);
+  });
+  // a small "are you sure" that returns a promise. Anything but the yes button means no.
+  NW.confirm = (title, text, yes) => new Promise((resolve) => {
+    let said = false;
     const m = $('#modal');
-    const done = (v) => { m.removeEventListener('click', onClick, true); NW.closeModal(); resolve(v); };
-    const onClick = (e) => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'modal-yes') { e.stopPropagation(); done(true); } else if (b.dataset.act === 'modal-no') { e.stopPropagation(); done(false); } };
+    const onClick = (e) => { const b = e.target.closest('[data-act]'); if (!b) return; e.stopPropagation(); said = b.dataset.act === 'modal-yes'; NW.closeModal(); };
+    NW.modal(`<h2>${esc(title)}</h2><p class="mu">${esc(text)}</p><div class="foot"><button class="bt" type="button" data-act="modal-no">Cancel</button><button class="bt r" type="button" data-act="modal-yes">${esc(yes || 'Yes')}</button></div>`,
+      false, () => { m.removeEventListener('click', onClick, true); resolve(said); });
     m.addEventListener('click', onClick, true);
   });
 
@@ -107,6 +130,7 @@
   NW.loadOptions = async () => { NW.opt = await NW.api('/options'); return NW.opt; };
 
   /* ---------- routing ---------- */
+  const TITLE = { directory: 'Directory', person: 'Profile', add: 'Add a person', shortlists: 'Shortlists', import: 'Import spreadsheet', access: 'Team access' };
   NW.go = (path) => { if (location.hash === '#' + path) NW.render(); else location.hash = path; };
   let renderToken = 0;
   NW.render = async () => {
@@ -115,9 +139,14 @@
     const view = $('#view');
     const [name, a, b] = parts;
     const route = { directory: 'directory', person: 'person', add: 'add', shortlists: 'shortlists', import: 'import', access: 'access' }[name];
-    $$('#nav [data-nav]').forEach((n) => n.classList.toggle('on', n.dataset.nav === ({ person: 'directory' }[route] || route)));
-    $('#side').classList.remove('open'); $('#scrim').style.display = '';
+    $$('#nav [data-nav]').forEach((n) => {
+      const on = n.dataset.nav === ({ person: 'directory' }[route] || route);
+      n.classList.toggle('on', on); if (on) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current');
+    });
+    closeMenu();
     if (!route || (route === 'access' && !NW.me.can.access) || ((route === 'add' || route === 'import') && !NW.me.can.add)) { location.replace('#/directory'); return; }
+    $('#crumb').innerHTML = `<span class="pre">Network / </span><b>${TITLE[route]}</b>`;
+    document.title = `${TITLE[route]} | Network | Campus Creators`;
     view.innerHTML = '<p class="mu"><span class="spin"></span> Loading…</p>';
     try {
       const html = await NW.views[route]({ a, b, my: () => my === renderToken });
@@ -142,7 +171,31 @@
   document.addEventListener('input', (e) => { const t = e.target.closest('[data-input]'); if (t && NW.on.input[t.dataset.input]) NW.on.input[t.dataset.input](t, e); });
   document.addEventListener('change', (e) => { const t = e.target.closest('[data-change]'); if (t && NW.on.change[t.dataset.change]) NW.on.change[t.dataset.change](t, e); });
   document.addEventListener('submit', (e) => { const t = e.target.closest('[data-submit]'); if (t && NW.on.submit[t.dataset.submit]) { e.preventDefault(); NW.on.submit[t.dataset.submit](t, e); } });
-  NW.acts.menu = () => { const s = $('#side'); s.classList.toggle('open'); $('#scrim').style.display = s.classList.contains('open') ? 'block' : ''; };
+  const closeMenu = () => { $('#side').classList.remove('open'); $('#scrim').classList.remove('on'); };
+  NW.acts.menu = () => { const open = $('#side').classList.toggle('open'); $('#scrim').classList.toggle('on', open); if (open) { const n = $('#nav a'); if (n) n.focus(); } };
+  // the sidebar as a strip of icons. Same key as the workspace (ws/staff.js), so one choice covers both.
+  const SIDE_KEY = 'cc-staff-side';
+  function sideMin(min) {
+    document.documentElement.classList.toggle('side-min', min);
+    const b = $('.sidet'), l = min ? 'Show sidebar labels' : 'Collapse sidebar';
+    b.setAttribute('aria-expanded', String(!min)); b.setAttribute('aria-label', l); b.title = `${l}  [`;
+  }
+  try { sideMin(localStorage.getItem(SIDE_KEY) === '1'); } catch (e) { sideMin(false); }
+  NW.acts.side = () => {
+    const min = !document.documentElement.classList.contains('side-min'); sideMin(min);
+    try { localStorage.setItem(SIDE_KEY, min ? '1' : ''); } catch (e) { /* this visit only */ }
+  };
+  // shortcuts: / or Ctrl/Cmd+K searches the directory from any page, [ folds the sidebar
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('#side').classList.contains('open')) { closeMenu(); $('.menu').focus(); return; }
+    if (!$('#modal').hidden || $('.dr.open') || $('#app').hidden || e.altKey) return;
+    const mod = e.ctrlKey || e.metaKey, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '');
+    if ((mod && e.key.toLowerCase() === 'k') || (!mod && !typing && e.key === '/')) {
+      e.preventDefault();
+      const q = $('#dirQ');
+      if (q) { q.focus(); q.select(); } else { NW.S.focusSearch = true; location.hash = '#/directory'; }
+    } else if (!mod && !typing && e.key === '[') NW.acts.side();
+  });
   NW.acts.reload = () => NW.render();
   NW.acts['modal-close'] = () => NW.closeModal();
   $('#modal').addEventListener('mousedown', (e) => { if (e.target.id === 'modal') NW.closeModal(); });
@@ -162,12 +215,14 @@
   /* ---------- start ---------- */
   function nav() {
     const c = NW.me.can;
-    const item = (k, label, ic, href) => `<a class="ni" data-nav="${k}" href="${href || '#/' + k}">${NW.icon(ic, 18)}${label}</a>`;
-    $('#nav').innerHTML =
-      item('directory', 'Directory', 'users') + item('shortlists', 'Shortlists', 'list') +
-      (c.add ? item('add', 'Add a person', 'plus') + item('import', 'Import spreadsheet', 'up') : '') +
-      (c.access ? item('access', 'Team access', 'shield') : '');
-    $('#who').innerHTML = `<b>Signed in as ${esc(NW.me.roleLabel)}</b>${esc(NW.me.username)}<br><a href="/staff">Back to workspace</a> · <button type="button" data-act="signout">Sign out</button>`;
+    const item = (k, label, ic) => `<a class="ni" data-nav="${k}" href="#/${k}" title="${label}">${NW.icon(ic, 18)}<span class="nt">${label}</span></a>`;
+    const group = (label, items) => (items ? `<div class="ng"><div class="nl">${label}</div>${items}</div>` : '');
+    $('#nav').innerHTML = group('People', item('directory', 'Directory', 'users') + item('shortlists', 'Shortlists', 'list')) +
+      group('Manage', (c.add ? item('add', 'Add a person', 'plus') + item('import', 'Import spreadsheet', 'up') : '') + (c.access ? item('access', 'Team access', 'shield') : ''));
+    $('#slinks').innerHTML = `<a class="ni" href="/staff" title="Back to workspace">${NW.icon('board', 18)}<span class="nt">Back to workspace</span></a>
+      <button class="ni" type="button" data-act="signout" title="Sign out">${NW.icon('out', 18)}<span class="nt">Sign out</span></button>`;
+    const { username, roleLabel } = NW.me;
+    $('#me').innerHTML = `${NW.avatar(username)}<div>${esc(username)}${username === roleLabel ? '' : `<small>${esc(roleLabel)}</small>`}</div>`;
   }
   NW.start = async () => {
     await getToken();
@@ -175,7 +230,7 @@
     try { NW.me = await NW.api('/me'); }
     catch (e) {
       if (e.status === 403) {
-        $('#boot').innerHTML = `<div style="max-width:440px;padding:24px;text-align:center"><h1 style="font:400 34px/1.1 Anton,Impact,sans-serif;text-transform:uppercase;margin:0 0 12px">No access yet</h1><p class="mu">${esc(e.message)}</p><p><a class="bt" href="/staff">Back to workspace</a></p></div>`;
+        $('#boot').innerHTML = `<div class="none"><h1>No access yet</h1><p class="mu">${esc(e.message)}</p><p><a class="bt" href="/staff">Back to workspace</a></p></div>`;
         return;
       }
       $('#boot').textContent = e.message; return;
